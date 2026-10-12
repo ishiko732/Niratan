@@ -35,6 +35,8 @@ struct VideoMiningHistorySidebar: View {
 
     @Binding var selectedTab: VideoStudySidebarTab
     let items: [VideoMiningHistoryItem]
+    let focusedItemID: String?
+    let loopingItemID: String?
     let transcript: SubtitleTranscript
     let chapters: [VideoChapter]
     let currentTime: TimeInterval
@@ -47,6 +49,7 @@ struct VideoMiningHistorySidebar: View {
     let canAlignNextSubtitle: Bool
     var onClose: () -> Void
     var onJump: (VideoMiningHistoryItem) -> Void
+    var onToggleLoop: (VideoMiningHistoryItem) -> Void
     var onSeekTranscript: (TimeInterval) -> Void
     var onSetTranscriptABLoopStart: (TimeInterval) -> Void
     var onSetTranscriptABLoopEnd: (TimeInterval) -> Void
@@ -59,6 +62,7 @@ struct VideoMiningHistorySidebar: View {
 
     @State private var historyQuery = ""
     @State private var transcriptQuery = ""
+    @State private var isLatestItemVisible = true
     @State private var isConfirmingClear = false
 
     private struct HistorySection: Identifiable {
@@ -191,33 +195,64 @@ struct VideoMiningHistorySidebar: View {
     private func historyList(_ sections: [HistorySection]) -> some View {
         let query = normalizedHistoryQuery
 
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
-                ForEach(sections) { section in
-                    VStack(alignment: .leading, spacing: 0) {
-                        VideoStudySectionHeader(title: section.title) {
-                            Text(section.items.count, format: .number)
-                        }
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 16) {
+                    ForEach(sections) { section in
+                        VStack(alignment: .leading, spacing: 0) {
+                            VideoStudySectionHeader(title: section.title) {
+                                Text(section.items.count, format: .number)
+                            }
 
-                        VideoStudyGroup {
-                            ForEach(section.items) { item in
-                                historyRow(item, query: query)
-                                    .id(item.id)
+                            VideoStudyGroup {
+                                ForEach(section.items) { item in
+                                    historyRow(item, query: query)
+                                        .id(item.id)
+                                        .onAppear {
+                                            if item.id == items.last?.id {
+                                                isLatestItemVisible = true
+                                            }
+                                        }
+                                        .onDisappear {
+                                            if item.id == items.last?.id {
+                                                isLatestItemVisible = false
+                                            }
+                                        }
+                                }
                             }
                         }
                     }
                 }
+                .padding(.horizontal, 12)
+                .padding(.top, 10)
+                .padding(.bottom, 16)
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 10)
-            .padding(.bottom, 16)
+            .task {
+                if let focusedItemID {
+                    proxy.scrollTo(focusedItemID, anchor: .center)
+                } else {
+                    scrollToLatest(using: proxy, animated: false)
+                }
+            }
+            .onChange(of: items.count) { _, _ in
+                guard isLatestItemVisible else { return }
+                scrollToLatest(using: proxy, animated: true)
+            }
+            .onChange(of: focusedItemID) { _, itemID in
+                guard let itemID else { return }
+                withAnimation(.smooth(duration: 0.18)) {
+                    proxy.scrollTo(itemID, anchor: .center)
+                }
+            }
+            .scrollIndicators(.automatic)
+            .scrollEdgeEffectStyle(.soft, for: .top)
         }
-        .scrollIndicators(.automatic)
-        .scrollEdgeEffectStyle(.soft, for: .top)
     }
 
     private func historyRow(_ item: VideoMiningHistoryItem, query: String) -> some View {
-        VideoStudyListRow {
+        let isLooping = item.id == loopingItemID
+        let loopTitle: LocalizedStringKey = isLooping ? "Cancel Subtitle Loop" : "Loop Subtitle"
+        return VideoStudyListRow(isSelected: item.id == focusedItemID) {
             onJump(item)
         } content: {
             VStack(alignment: .leading, spacing: 4) {
@@ -255,6 +290,18 @@ struct VideoMiningHistorySidebar: View {
         } accessories: {
             HStack(spacing: 4) {
                 Button {
+                    onToggleLoop(item)
+                } label: {
+                    Label(loopTitle, systemImage: "repeat")
+                        .labelStyle(.iconOnly)
+                        .font(.system(size: 11, weight: .semibold))
+                        .frame(width: 26, height: 26)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(VideoStudyIconButtonStyle(isActive: isLooping))
+                .help(Text(loopTitle))
+
+                Button {
                     onCopy(item)
                 } label: {
                     Label("Copy Subtitle", systemImage: "doc.on.doc")
@@ -290,6 +337,17 @@ struct VideoMiningHistorySidebar: View {
             Button("Delete", systemImage: "trash", role: .destructive) {
                 onDelete(item.id)
             }
+        }
+    }
+
+    private func scrollToLatest(using proxy: ScrollViewProxy, animated: Bool) {
+        guard let id = items.last?.id else { return }
+        if animated {
+            withAnimation(.smooth(duration: 0.2)) {
+                proxy.scrollTo(id, anchor: .bottom)
+            }
+        } else {
+            proxy.scrollTo(id, anchor: .bottom)
         }
     }
 

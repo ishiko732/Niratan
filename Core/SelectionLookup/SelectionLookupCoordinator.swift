@@ -82,6 +82,7 @@ final class SelectionLookupCoordinator {
             let profile = ProfileRepository.shared.activeProfile
             QuickLookupPanelController.shared.present(
                 text: snapshot.text,
+                sentence: snapshot.sentence,
                 profileID: profile.id,
                 anchorRect: snapshot.screenBounds ?? CGRect(origin: fallbackAnchor, size: .zero),
                 userConfig: userConfig

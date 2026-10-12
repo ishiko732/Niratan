@@ -29,20 +29,26 @@ extension VideoPlayerScreen {
     func openVideo(
         _ url: URL,
         subtitleURL: URL? = nil,
-        startsFromBeginning: Bool = false
+        startsFromBeginning: Bool = false,
+        preservesMiningHistoryNavigation: Bool = false
     ) {
         openVideo(
             .localFile(url),
             subtitleURL: subtitleURL,
-            startsFromBeginning: startsFromBeginning
+            startsFromBeginning: startsFromBeginning,
+            preservesMiningHistoryNavigation: preservesMiningHistoryNavigation
         )
     }
 
     func openVideo(
         _ source: VideoPlaybackSource,
         subtitleURL: URL? = nil,
-        startsFromBeginning: Bool = false
+        startsFromBeginning: Bool = false,
+        preservesMiningHistoryNavigation: Bool = false
     ) {
+        if !preservesMiningHistoryNavigation {
+            cancelMiningHistoryNavigationForMediaChange()
+        }
         cancelPendingRemoteVideoOpen()
         remoteVideoOpenErrorMessage = nil
         lookup.closeAll(player: model)
@@ -110,6 +116,7 @@ extension VideoPlayerScreen {
               let selectedSource = source.selectingQuality(id: option.id) else {
             return
         }
+        cancelMiningHistoryNavigationForMediaChange()
         shouldSkipNextAutomaticSubtitleRestore = true
         if !model.switchRemoteQuality(to: selectedSource) {
             shouldSkipNextAutomaticSubtitleRestore = false
@@ -117,6 +124,7 @@ extension VideoPlayerScreen {
     }
 
     func openPlaylistEpisode(_ url: URL) {
+        cancelMiningHistoryNavigationForMediaChange()
         lookup.closeAll(player: model)
         invalidatePrimarySubtitleLoad()
         configureSubtitleRendering(.overlayOnly)
@@ -152,6 +160,7 @@ extension VideoPlayerScreen {
     }
 
     func openRemoteVideo(_ request: RemoteVideoWindowOpenRequest) {
+        cancelMiningHistoryNavigationForMediaChange()
         cancelPendingRemoteVideoOpen()
         remoteVideoOpenErrorMessage = nil
         isResolvingRemoteVideo = true

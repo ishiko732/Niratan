@@ -1458,6 +1458,13 @@ class UserConfig {
         shortcutConfiguration.bindings[action.id] ?? action.defaultBinding
     }
 
+    func effectiveShortcutBinding(for action: ShortcutAction) -> KeyboardShortcutBinding? {
+        if let binding = shortcutConfiguration.bindings[action.id] {
+            return binding
+        }
+        return action.hasDefaultBinding ? action.defaultBinding : nil
+    }
+
     func setShortcutBinding(
         _ binding: KeyboardShortcutBinding,
         for action: ShortcutAction

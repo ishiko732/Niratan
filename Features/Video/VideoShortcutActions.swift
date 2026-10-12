@@ -120,6 +120,27 @@ enum VideoShortcutActions {
         )
     )
 
+    static let toggleMiningHistoryLoop = ShortcutAction(
+        id: "video.toggleMiningHistoryLoop",
+        titleKey: "Toggle Focused Mining Subtitle Loop",
+        category: .video,
+        scopes: [.video]
+    )
+
+    static let previousMiningHistoryItem = ShortcutAction(
+        id: "video.previousMiningHistoryItem",
+        titleKey: "Previous Mining Item",
+        category: .video,
+        scopes: [.video]
+    )
+
+    static let nextMiningHistoryItem = ShortcutAction(
+        id: "video.nextMiningHistoryItem",
+        titleKey: "Next Mining Item",
+        category: .video,
+        scopes: [.video]
+    )
+
     static let nextSubtitleCue = ShortcutAction(
         id: "video.nextSubtitleCue",
         titleKey: "Next Subtitle",
@@ -312,6 +333,9 @@ enum VideoShortcutActions {
         volumeDown,
         volumeUp,
         mineCurrentSubtitle,
+        toggleMiningHistoryLoop,
+        previousMiningHistoryItem,
+        nextMiningHistoryItem,
         previousSubtitleCue,
         nextSubtitleCue,
         toggleSubtitlesVisible,

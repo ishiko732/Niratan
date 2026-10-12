@@ -33,9 +33,52 @@ enum ShortcutCategory: String, Codable, CaseIterable, Hashable, Identifiable {
 }
 
 struct ShortcutAction: Identifiable, Hashable {
+    private enum KeyboardBindingDefault: Hashable {
+        case binding(KeyboardShortcutBinding)
+        case userAssigned
+    }
+
     let id: String
     let titleKey: String
     let category: ShortcutCategory
     let scopes: Set<ShortcutScope>
-    let defaultBinding: KeyboardShortcutBinding
+    private let keyboardBindingDefault: KeyboardBindingDefault
+
+    var hasDefaultBinding: Bool {
+        if case .binding = keyboardBindingDefault { true } else { false }
+    }
+
+    var defaultBinding: KeyboardShortcutBinding {
+        guard case .binding(let binding) = keyboardBindingDefault else {
+            preconditionFailure("Shortcut action \(id) has no default binding")
+        }
+        return binding
+    }
+
+    init(
+        id: String,
+        titleKey: String,
+        category: ShortcutCategory,
+        scopes: Set<ShortcutScope>,
+        defaultBinding: KeyboardShortcutBinding
+    ) {
+        self.id = id
+        self.titleKey = titleKey
+        self.category = category
+        self.scopes = scopes
+        keyboardBindingDefault = .binding(defaultBinding)
+    }
+
+    init(
+        id: String,
+        titleKey: String,
+        category: ShortcutCategory,
+        scopes: Set<ShortcutScope>
+    ) {
+        self.id = id
+        self.titleKey = titleKey
+        self.category = category
+        self.scopes = scopes
+        keyboardBindingDefault = .userAssigned
+    }
 }

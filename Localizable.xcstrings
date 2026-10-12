@@ -6056,6 +6056,22 @@
         }
       }
     },
+    "Loop Subtitle": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "循环字幕"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "循環字幕"
+          }
+        }
+      }
+    },
     "Loop File": {
       "localizations": {
         "zh-Hans": {
@@ -14973,6 +14989,22 @@
         }
       }
     },
+    "Unable to loop this subtitle.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法循环播放这段字幕。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法循環播放這段字幕。"
+          }
+        }
+      }
+    },
     "Select a word in the subtitle to continue mining.": {
       "localizations": {
         "zh-Hans": {
@@ -15101,6 +15133,22 @@
         }
       }
     },
+    "Cancel Subtitle Loop": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消字幕循环"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消字幕循環"
+          }
+        }
+      }
+    },
     "Copy Subtitle": {
       "localizations": {
         "zh-Hans": {
@@ -15193,6 +15241,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "挖卡歷史"
+          }
+        }
+      }
+    },
+    "Previous Mining Item": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一个挖卡条目"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一個挖卡條目"
+          }
+        }
+      }
+    },
+    "Next Mining Item": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一个挖卡条目"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一個挖卡條目"
           }
         }
       }
@@ -15305,6 +15385,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "影片"
+          }
+        }
+      }
+    },
+    "Toggle Focused Mining Subtitle Loop": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "循环/取消循环当前挖卡字幕"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "循環/取消循環目前挖卡字幕"
           }
         }
       }

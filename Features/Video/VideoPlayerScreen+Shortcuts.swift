@@ -42,12 +42,12 @@ extension VideoPlayerScreen {
                     },
                     VideoShortcutActions.previousEpisode.id: {
                         guard model.playlist.previousURL != nil else { return false }
-                        model.playPrevious()
+                        playPreviousVideo()
                         return true
                     },
                     VideoShortcutActions.nextEpisode.id: {
                         guard model.playlist.nextURL != nil else { return false }
-                        model.playNext()
+                        playNextVideo()
                         return true
                     },
                     VideoShortcutActions.decreaseSpeed.id: {
@@ -77,6 +77,15 @@ extension VideoPlayerScreen {
                     VideoShortcutActions.mineCurrentSubtitle.id: {
                         mineCurrentSubtitle()
                         return true
+                    },
+                    VideoShortcutActions.toggleMiningHistoryLoop.id: {
+                        toggleFocusedMiningHistoryLoop()
+                    },
+                    VideoShortcutActions.previousMiningHistoryItem.id: {
+                        navigateToMiningHistoryItem(offset: -1)
+                    },
+                    VideoShortcutActions.nextMiningHistoryItem.id: {
+                        navigateToMiningHistoryItem(offset: 1)
                     },
                     VideoShortcutActions.previousSubtitleCue.id: {
                         seekRelativeSubtitleCue(offset: -1)
@@ -128,10 +137,12 @@ extension VideoPlayerScreen {
                         return true
                     },
                     VideoShortcutActions.setABLoopStart.id: {
+                        cancelMiningHistoryNavigation()
                         model.setABLoopStart()
                         return true
                     },
                     VideoShortcutActions.setABLoopEnd.id: {
+                        cancelMiningHistoryNavigation()
                         model.setABLoopEnd()
                         return true
                     },

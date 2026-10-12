@@ -233,15 +233,21 @@ enum VideoStudySearch {
 /// Small circular icon buttons used for row and toolbar actions.
 struct VideoStudyIconButtonStyle: ButtonStyle {
     var isFilled = false
+    var isActive = false
 
     func makeBody(configuration: Configuration) -> some View {
-        VideoStudyIconButtonBody(configuration: configuration, isFilled: isFilled)
+        VideoStudyIconButtonBody(
+            configuration: configuration,
+            isFilled: isFilled,
+            isActive: isActive
+        )
     }
 }
 
 private struct VideoStudyIconButtonBody: View {
     let configuration: ButtonStyle.Configuration
     let isFilled: Bool
+    let isActive: Bool
 
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.colorScheme) private var colorScheme
@@ -249,7 +255,7 @@ private struct VideoStudyIconButtonBody: View {
 
     var body: some View {
         configuration.label
-            .foregroundStyle(isEnabled ? Color.primary : Color.secondary)
+            .foregroundStyle(isEnabled ? (isActive ? Color.accentColor : Color.primary) : Color.secondary)
             .background(Circle().fill(fill))
             .opacity(isEnabled ? 1 : 0.45)
             .scaleEffect(configuration.isPressed ? 0.92 : 1)
@@ -258,14 +264,15 @@ private struct VideoStudyIconButtonBody: View {
     }
 
     private var fill: Color {
-        let resting = isFilled ? (colorScheme == .dark ? 0.09 : 0.07) : 0
+        let resting = (isFilled || isActive) ? (colorScheme == .dark ? 0.09 : 0.07) : 0
+        let tint = isActive ? Color.accentColor : Color.primary
         if configuration.isPressed {
-            return Color.primary.opacity(resting + 0.12)
+            return tint.opacity(resting + 0.12)
         }
         if isHovered && isEnabled {
-            return Color.primary.opacity(resting + 0.07)
+            return tint.opacity(resting + 0.07)
         }
-        return Color.primary.opacity(resting)
+        return tint.opacity(resting)
     }
 }
 

@@ -94,6 +94,7 @@ final class QuickLookupPanelController {
     @discardableResult
     func present(
         text: String,
+        sentence: String? = nil,
         profileID: String,
         anchorRect: CGRect,
         userConfig: UserConfig
@@ -103,9 +104,10 @@ final class QuickLookupPanelController {
         self.coordinator = coordinator
         let rootSelection = SelectionData(
             text: text,
-            sentence: text,
+            sentence: sentence ?? text,
             rect: .zero,
-            normalizedOffset: nil
+            normalizedOffset: nil,
+            miningContext: sentence.map { MiningContextSelection.text($0, targetUTF16Location: nil) }
         )
         guard coordinator.present(
             selection: rootSelection,

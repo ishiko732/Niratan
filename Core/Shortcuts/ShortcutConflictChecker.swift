@@ -11,7 +11,9 @@ enum ShortcutConflictChecker {
         between first: ShortcutAction,
         and second: ShortcutAction
     ) -> ShortcutConflictRelationship {
-        guard first.defaultBinding == second.defaultBinding else {
+        guard first.hasDefaultBinding,
+              second.hasDefaultBinding,
+              first.defaultBinding == second.defaultBinding else {
             return .none
         }
 
@@ -24,11 +26,11 @@ enum ShortcutConflictChecker {
 
     static func relationship(
         between first: ShortcutAction,
-        binding firstBinding: KeyboardShortcutBinding,
+        binding firstBinding: KeyboardShortcutBinding?,
         and second: ShortcutAction,
-        binding secondBinding: KeyboardShortcutBinding
+        binding secondBinding: KeyboardShortcutBinding?
     ) -> ShortcutConflictRelationship {
-        guard firstBinding == secondBinding else {
+        guard let firstBinding, firstBinding == secondBinding else {
             return .none
         }
 

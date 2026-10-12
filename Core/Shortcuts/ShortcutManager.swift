@@ -152,8 +152,8 @@ final class ShortcutManager {
             activeRegistrations.flatMap { $0.handlers.keys }
         )
         let bindings = Dictionary(
-            uniqueKeysWithValues: registry.actions.map {
-                ($0.id, userConfig.shortcutBinding(for: $0))
+            uniqueKeysWithValues: registry.actions.compactMap { action in
+                userConfig.effectiveShortcutBinding(for: action).map { (action.id, $0) }
             }
         )
         let candidates = ShortcutDispatchResolver.candidates(

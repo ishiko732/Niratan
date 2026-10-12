@@ -32,6 +32,10 @@ func sourceBlock(
     return String(source[start.lowerBound..<end.lowerBound])
 }
 
+func containsAll(_ source: String, _ fragments: [String]) -> Bool {
+    fragments.allSatisfy { source.contains($0) }
+}
+
 let controls = try source("Features/Video/VideoControlsView.swift")
 let subtitles = try source("Features/Video/Subtitles/SubtitleOverlayView.swift")
 let screen = try source("Features/Video/VideoPlayerScreen.swift")
@@ -41,6 +45,9 @@ let screen = try source("Features/Video/VideoPlayerScreen.swift")
     + source("Features/Video/VideoPlayerScreen+Mining.swift")
     + source("Features/Video/VideoPlayerScreen+Opening.swift")
     + source("Features/Video/VideoPlayerScreen+Shortcuts.swift")
+let miningHistorySidebar = try source("Features/Video/VideoMiningHistorySidebar.swift")
+let videoShortcutActions = try source("Features/Video/VideoShortcutActions.swift")
+let controllerManager = try source("Core/XboxControllerManager.swift")
 let lookupCoordinator = try source("Features/Video/VideoLookupCoordinator.swift")
 let playbackEngine = try source("Features/Video/Playback/PlaybackEngine.swift")
     + source("Features/Video/Playback/VideoTrack.swift")
@@ -118,6 +125,41 @@ require(
         }
 """),
     "reselecting the active subtitle track should preserve its interactive transcript"
+)
+
+require(
+    containsAll(miningHistorySidebar, [
+        "let focusedItemID: String?", "let loopingItemID: String?",
+        "VideoStudyListRow(isSelected: item.id == focusedItemID)",
+        "onToggleLoop(item)", "proxy.scrollTo(itemID, anchor: .center)"
+    ]) && containsAll(screen, [
+        "VideoMiningHistoryFocusResolver.currentItem(",
+        "toggleMiningHistoryLoop(for: item)",
+        "VideoMiningHistoryNavigationResolver.clampedPlaybackRange(",
+        "model.setABLoopStart(at: loopRange.lowerBound)",
+        "model.setABLoopEnd(at: loopRange.upperBound)",
+        "showMiningHistoryNotice(.loopUnavailable)"
+    ]),
+    "mining history should focus the current row and toggle subtitle-range playback loops"
+)
+
+require(
+    containsAll(screen, [
+        "loopRange?.contains(currentTime) == true",
+        "if !preservesLoopPosition {",
+        "time: preservesLoopPosition ? currentTime : destination.seekTime",
+        "cancelMiningHistoryNavigationForMediaChange()",
+        "func selectSubtitleTrackFromUser(_ trackID: Int?)"
+    ]) && containsAll(videoShortcutActions, [
+        "id: \"video.toggleMiningHistoryLoop\"",
+        "id: \"video.previousMiningHistoryItem\"",
+        "id: \"video.nextMiningHistoryItem\""
+    ]) && containsAll(screen, [
+        "VideoShortcutActions.toggleMiningHistoryLoop.id",
+        "VideoShortcutActions.previousMiningHistoryItem.id",
+        "VideoShortcutActions.nextMiningHistoryItem.id"
+    ]) && !controllerManager.contains("case VideoShortcutActions.toggleMiningHistoryLoop.id:"),
+    "history-loop playback should preserve an in-range position and its shortcuts should use Video dispatch"
 )
 
 require(

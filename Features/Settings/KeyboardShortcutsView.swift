@@ -33,7 +33,7 @@ struct KeyboardShortcutsView: View {
                         }
                         ShortcutRecorderRow(
                             action: action,
-                            shortcut: userConfig.shortcutBinding(for: action),
+                            shortcut: userConfig.effectiveShortcutBinding(for: action),
                             conflictStatus: conflictStatus(for: action),
                             isRecording: recording == action,
                             onRecord: {
@@ -138,7 +138,7 @@ struct KeyboardShortcutsView: View {
     }
 
     private func conflictStatus(for action: ShortcutAction) -> ShortcutRowConflictStatus {
-        let binding = userConfig.shortcutBinding(for: action)
+        let binding = userConfig.effectiveShortcutBinding(for: action)
         var isShadowed = false
 
         for other in registry.actions where other.id != action.id {
@@ -146,7 +146,7 @@ struct KeyboardShortcutsView: View {
                 between: action,
                 binding: binding,
                 and: other,
-                binding: userConfig.shortcutBinding(for: other)
+                binding: userConfig.effectiveShortcutBinding(for: other)
             )
             switch relationship {
             case .conflict:
@@ -169,7 +169,7 @@ private enum ShortcutRowConflictStatus {
 
 private struct ShortcutRecorderRow: View {
     let action: ShortcutAction
-    let shortcut: KeyboardShortcutBinding
+    let shortcut: KeyboardShortcutBinding?
     let conflictStatus: ShortcutRowConflictStatus
     let isRecording: Bool
     let onRecord: () -> Void
@@ -182,7 +182,9 @@ private struct ShortcutRecorderRow: View {
                     .foregroundStyle(.primary)
 
                 HStack(spacing: 6) {
-                    Text("Default Shortcut: \(action.defaultBinding.label)")
+                    if action.hasDefaultBinding {
+                        Text("Default Shortcut: \(action.defaultBinding.label)")
+                    }
                     conflictLabel
                 }
                 .font(.caption)
@@ -196,15 +198,19 @@ private struct ShortcutRecorderRow: View {
             }
             .buttonStyle(.borderless)
             .help("Reset")
-            .disabled(shortcut == action.defaultBinding)
+            .disabled(
+                action.hasDefaultBinding ? shortcut == action.defaultBinding : shortcut == nil
+            )
 
             Button(action: onRecord) {
                 NativeSettingsValuePill {
                     if isRecording {
                         Text("Press keys...")
                             .foregroundStyle(Color.accentColor)
-                    } else {
+                    } else if let shortcut {
                         Text(shortcut.label)
+                    } else {
+                        Text("None")
                     }
                 }
             }

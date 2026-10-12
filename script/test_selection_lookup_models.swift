@@ -13,6 +13,37 @@ private func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
 @main
 private enum SelectionLookupModelTests {
     static func main() {
+        let block = "１秒でも\n時計を…\n故障させてくれれば、あとは…。"
+        expect(SelectionTextValidator.context(block, for: "時計") == block,
+               "mining context must retain the entire OCR block and its line breaks")
+        expect(SelectionTextValidator.context("🌙 時計と時計を見る。", for: "時計") == "🌙 時計と時計を見る。",
+               "Unicode and repeated words must not truncate the source context")
+        expect(SelectionTextValidator.context("隣の吹き出し", for: "時計") == nil,
+               "unrelated context must never be attached to a selected word")
+        expect(SelectionTextValidator.context(nil, for: "時計") == nil,
+               "unavailable context must preserve the selected-text fallback")
+        expect(SelectionTextValidator.context(String(repeating: "時", count: 16_385), for: "時") == nil,
+               "oversized contexts must be rejected instead of silently truncated")
+        let contextualSelection = SelectionSnapshot(text: "時計", sentence: block)
+        expect(contextualSelection.text == "時計" && contextualSelection.sentence == block,
+               "lookup text and mining context must remain distinct")
+        func contextHTML(text: String, sentence: String) -> String {
+            let data = try! JSONSerialization.data(withJSONObject: ["text": text, "sentence": sentence])
+            return "<span data-niratan-context=\"\(data.base64EncodedString())\">\(text)</span>"
+        }
+        let html = contextHTML(text: "時計", sentence: block)
+        expect(ClipboardSelectionContext.sentence(html: html, selectedText: "時計") == block,
+               "the copy payload must carry the source OCR block")
+        expect(ClipboardSelectionContext.sentence(html: html, selectedText: "故障") == nil,
+               "stale or mismatched selection metadata must be rejected")
+        expect(ClipboardSelectionContext.sentence(html: contextHTML(text: "時計", sentence: "隣の吹き出し"), selectedText: "時計") == nil,
+               "metadata without the selected word must be rejected")
+        expect(ClipboardSelectionContext.sentence(html: "<b>時計</b>", selectedText: "時計") == nil,
+               "ordinary copied HTML must not be treated as source context")
+        expect(ClipboardSelectionContext.sentence(html: html + html, selectedText: "時計") == nil,
+               "ambiguous duplicate metadata must be rejected")
+        expect(ClipboardSelectionContext.sentence(html: contextHTML(text: "時計", sentence: "時計" + String(repeating: "あ", count: 16_384)), selectedText: "時計") == nil,
+               "oversized payload context must be rejected")
         expect(
             SelectionTextValidator.validate("  星を見る\n") == .success(SelectionSnapshot(text: "星を見る")),
             "selection text should trim surrounding whitespace"

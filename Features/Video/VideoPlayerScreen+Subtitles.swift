@@ -10,6 +10,9 @@ extension VideoPlayerScreen {
         _ subtitle: RemoteVideoSubtitleOption,
         rememberSelection: Bool
     ) {
+        if rememberSelection {
+            cancelMiningHistoryNavigationForMediaChange()
+        }
         selectedJimakuSubtitleID = nil
         selectedJimakuSubtitleName = nil
         selectedAJATTSubtitleID = nil
@@ -74,6 +77,7 @@ extension VideoPlayerScreen {
         name: String,
         source: CatalogSubtitleSource
     ) {
+        cancelMiningHistoryNavigationForMediaChange()
         invalidatePrimarySubtitleLoad()
         configureSubtitleRendering(.overlayOnly)
         subtitles.discardTemporaryASSEffects()
@@ -162,6 +166,7 @@ extension VideoPlayerScreen {
               FileManager.default.fileExists(atPath: subtitleURL.path) else {
             return
         }
+        cancelMiningHistoryNavigationForMediaChange()
         loadPrimarySubtitle(
             from: subtitleURL,
             loadIntoMpv: !CatalogSubtitleStore.isManagedURL(subtitleURL),
@@ -213,6 +218,7 @@ extension VideoPlayerScreen {
     ) {
         if let url = try? result.get().first {
             lookup.closeAll(player: model)
+            cancelMiningHistoryNavigationForMediaChange()
             loadPrimarySubtitle(from: url, loadIntoMpv: true)
         }
     }
@@ -295,6 +301,7 @@ extension VideoPlayerScreen {
     func loadDroppedSubtitle(_ subtitleURL: URL) {
         guard model.currentURL != nil else { return }
         lookup.closeAll(player: model)
+        cancelMiningHistoryNavigationForMediaChange()
         loadPrimarySubtitle(from: subtitleURL, loadIntoMpv: true)
     }
 
@@ -445,6 +452,16 @@ extension VideoPlayerScreen {
         }
     }
 
+    func selectSubtitleTrackFromUser(_ trackID: Int?) {
+        cancelMiningHistoryNavigationForMediaChange()
+        if let trackID {
+            selectSubtitleTrack(trackID, rememberSelection: true)
+        } else {
+            applySubtitlesOff(clearPrimary: true, rememberSelection: true)
+            showSubtitleTrackOSD(track: nil)
+        }
+    }
+
     func applySubtitlesOff(
         clearPrimary: Bool,
         rememberSelection: Bool
@@ -491,6 +508,7 @@ extension VideoPlayerScreen {
     }
 
     func toggleSubtitlesVisible() {
+        cancelMiningHistoryNavigationForMediaChange()
         if areSubtitlesVisible {
             lastSelectedSubtitleTrackID = model.snapshot.tracks
                 .first { $0.type == .subtitle && $0.isSelected }?
@@ -545,6 +563,7 @@ extension VideoPlayerScreen {
     func cycleSubtitleTrack() -> Bool {
         let subtitleTracks = model.snapshot.tracks.filter { $0.type == .subtitle }
         guard !subtitleTracks.isEmpty else { return false }
+        cancelMiningHistoryNavigationForMediaChange()
         guard areSubtitlesVisible else {
             let trackID = lastSelectedSubtitleTrackID
                 .flatMap { id in subtitleTracks.first { $0.id == id }?.id }

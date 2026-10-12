@@ -48,6 +48,8 @@ private enum CrossAppSelectionLookupContractTests {
         expect(!panel.contains(".moveToActiveSpace"), "quick lookup must not combine mutually exclusive Space behaviors")
 
         expect(coordinator.contains("AccessibilitySelectionReader"), "coordinator must read selection through accessibility")
+        expect(coordinator.contains("sentence: snapshot.sentence"), "cross-app lookup must forward captured source context")
+        expect(panel.contains("sentence: sentence ?? text"), "quick lookup must use source context for mining, retaining a no-context fallback")
         expect(coordinator.contains("SystemHotKeyRegistrar"), "coordinator must use the unified system hot key registrar")
         expect(coordinator.contains("ProfileRepository.shared.activeProfile"), "coordinator must resolve lookup context from the globally active Profile")
         expect(!coordinator.contains("ProfileActivationCoordinator"), "cross-app lookup must not reactivate Profile services")

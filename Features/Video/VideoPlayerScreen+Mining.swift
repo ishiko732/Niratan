@@ -42,7 +42,16 @@ extension VideoPlayerScreen {
         showMiningHistoryNotice(.saved)
     }
 
-    func navigateToHistoryItem(_ item: VideoMiningHistoryItem) {
+    func navigateToHistoryItem(
+        _ item: VideoMiningHistoryItem,
+        shouldLoop: Bool = false
+    ) {
+        if let loopingMiningHistoryItemID,
+           loopingMiningHistoryItemID != item.id
+               || (!shouldLoop && model.snapshot.abLoop == nil) {
+            cancelMiningHistoryNavigation()
+            model.clearABLoop()
+        }
         let resolution = VideoMiningHistoryNavigationResolver.resolve(
             item: item,
             currentVideoURL: model.currentURL,
@@ -62,17 +71,36 @@ extension VideoPlayerScreen {
                 localized: "Open the matching video before using this older Mining History item."
             )
         case .ready(let destination):
-            restoreHistoryDestination(destination)
+            if shouldLoop {
+                loopingMiningHistoryItemID = item.id
+                model.clearABLoop()
+            }
+            restoreHistoryDestination(
+                destination,
+                loopingItemID: shouldLoop ? item.id : nil
+            )
         }
     }
 
-    func restoreHistoryDestination(_ destination: VideoMiningHistoryDestination) {
+    func restoreHistoryDestination(
+        _ destination: VideoMiningHistoryDestination,
+        loopingItemID: String? = nil
+    ) {
         let wasPlaying = model.snapshot.isPlaying
         dismissVideoPopupsIfNeeded()
         miningHistoryNavigationTask?.cancel()
         miningHistoryNavigationGeneration &+= 1
         let generation = miningHistoryNavigationGeneration
         miningHistoryNavigationTask = Task { @MainActor in
+            var didStartLoop = false
+            defer {
+                if let loopingItemID,
+                   !didStartLoop,
+                   generation == miningHistoryNavigationGeneration,
+                   self.loopingMiningHistoryItemID == loopingItemID {
+                    self.loopingMiningHistoryItemID = nil
+                }
+            }
             let destinationIdentity: VideoMediaIdentity
             let playbackSource: VideoPlaybackSource?
             switch destination.media {
@@ -103,7 +131,11 @@ extension VideoPlayerScreen {
             if isChangingVideo {
                 guard let playbackSource else { return }
                 shouldSkipNextAutomaticSubtitleRestore = true
-                openVideo(playbackSource, subtitleURL: destination.subtitleURL)
+                openVideo(
+                    playbackSource,
+                    subtitleURL: destination.subtitleURL,
+                    preservesMiningHistoryNavigation: true
+                )
                 guard model.errorMessage == nil else {
                     shouldSkipNextAutomaticSubtitleRestore = false
                     return
@@ -128,19 +160,112 @@ extension VideoPlayerScreen {
                 ).value
             }
 
-            model.seek(to: destination.seekTime)
+            guard !Task.isCancelled,
+                  generation == miningHistoryNavigationGeneration else { return }
+
+            let loopRange = destination.subtitleRange.flatMap {
+                VideoMiningHistoryNavigationResolver.clampedPlaybackRange(
+                    $0,
+                    duration: model.snapshot.duration
+                )
+            }
+            let currentTime = model.snapshot.currentTime
+            let preservesLoopPosition = !isChangingVideo
+                && loopingItemID != nil
+                && loopRange?.contains(currentTime) == true
+            if !preservesLoopPosition {
+                model.seek(to: destination.seekTime)
+            }
             subtitles.update(
-                time: destination.seekTime,
+                time: preservesLoopPosition ? currentTime : destination.seekTime,
                 subtitleDelay: model.snapshot.subtitleDelay
             )
             areSubtitlesVisible = true
 
-            if wasPlaying {
+            if let loopingItemID,
+               self.loopingMiningHistoryItemID == loopingItemID,
+               miningHistory.items.contains(where: { $0.id == loopingItemID }) {
+                guard let loopRange else {
+                    showMiningHistoryNotice(.loopUnavailable)
+                    if wasPlaying {
+                        model.engine.play()
+                    } else {
+                        model.engine.pause()
+                    }
+                    return
+                }
+                model.setABLoopStart(at: loopRange.lowerBound)
+                model.setABLoopEnd(at: loopRange.upperBound)
+                didStartLoop = true
+                model.engine.play()
+            } else if wasPlaying {
                 model.engine.play()
             } else {
                 model.engine.pause()
             }
         }
+    }
+
+    func toggleFocusedMiningHistoryLoop() -> Bool {
+        let item = loopingMiningHistoryItemID.flatMap { loopingItemID in
+            miningHistory.items.first { $0.id == loopingItemID }
+        } ?? focusedMiningHistoryItemID.flatMap { focusedItemID in
+            miningHistory.items.first { $0.id == focusedItemID }
+        }
+        guard let item else { return false }
+        toggleMiningHistoryLoop(for: item)
+        return true
+    }
+
+    func navigateToMiningHistoryItem(offset: Int) -> Bool {
+        guard let item = VideoMiningHistoryFocusResolver.relativeItem(
+            in: miningHistory.items,
+            currentMediaIdentity: model.currentMediaIdentity,
+            currentVideoURL: model.currentURL,
+            playbackTime: model.snapshot.currentTime,
+            subtitleDelay: model.snapshot.subtitleDelay,
+            offset: offset
+        ) else {
+            return false
+        }
+        navigateToHistoryItem(item)
+        return true
+    }
+
+    func toggleMiningHistoryLoop(for item: VideoMiningHistoryItem) {
+        if loopingMiningHistoryItemID == item.id {
+            cancelMiningHistoryNavigation()
+            model.clearABLoop()
+            return
+        }
+        navigateToHistoryItem(item, shouldLoop: true)
+    }
+
+    func cancelMiningHistoryNavigation() {
+        loopingMiningHistoryItemID = nil
+        miningHistoryNavigationTask?.cancel()
+        miningHistoryNavigationTask = nil
+        miningHistoryNavigationGeneration &+= 1
+    }
+
+    func cancelMiningHistoryNavigationForMediaChange() {
+        let hadTrackedLoop = loopingMiningHistoryItemID != nil
+        cancelMiningHistoryNavigation()
+        if hadTrackedLoop {
+            model.clearABLoop()
+        }
+    }
+
+    func playPreviousVideo() {
+        guard model.playlist.previousURL != nil else { return }
+        cancelMiningHistoryNavigationForMediaChange()
+        model.playPrevious()
+    }
+
+    func playNextVideo() {
+        guard model.playlist.nextURL != nil else { return }
+        cancelMiningHistoryNavigationForMediaChange()
+        model.playNext()
     }
 
     func copyMiningHistorySubtitle(_ item: VideoMiningHistoryItem) {

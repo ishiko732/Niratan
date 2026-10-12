@@ -55,8 +55,11 @@ struct CopyShortcutSelectionFallback {
                     pasteboard.string(forType: .string),
                     screenBounds: screenBounds
                 )
-                if case .success = result {
-                    return result
+                if case .success(var selection) = result {
+                    selection.sentence = ClipboardSelectionContext.sentence(
+                        html: pasteboard.string(forType: .html), selectedText: selection.text
+                    )
+                    return .success(selection)
                 }
             }
             Thread.sleep(forTimeInterval: pollInterval)
@@ -65,7 +68,13 @@ struct CopyShortcutSelectionFallback {
         return SelectionTextValidator.validate(
             pasteboard.string(forType: .string),
             screenBounds: screenBounds
-        )
+        ).map { selection in
+            var selection = selection
+            selection.sentence = ClipboardSelectionContext.sentence(
+                html: pasteboard.string(forType: .html), selectedText: selection.text
+            )
+            return selection
+        }
     }
 
     private func postCopyShortcut() -> Bool {
@@ -125,8 +134,18 @@ struct AccessibilitySelectionReader: AccessibilitySelectionReading {
             fallbackBounds = nil
             accessibilityResult = .failure(error)
         }
-        if case .success = accessibilityResult {
-            return accessibilityResult
+        if case .success(var selection) = accessibilityResult {
+            // YomiNinja attaches the selected OCR block to its standard HTML copy payload.
+            if case .success(let focusedElement) = focusedResult {
+                var pid: pid_t = 0
+                if AXUIElementGetPid(focusedElement, &pid) == .success,
+                   NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.electron.yomininja-e",
+                   case .success(let copied) = copyFallback.readSelectedText(screenBounds: fallbackBounds),
+                   copied.text == selection.text {
+                    selection.sentence = copied.sentence
+                }
+            }
+            return .success(selection)
         }
 
         guard case .failure(let error) = accessibilityResult,

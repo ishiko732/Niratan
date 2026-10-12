@@ -204,6 +204,91 @@ private enum VideoMiningHistoryTests {
         expect(destination.media == .localFile(videoURL.standardizedFileURL), "resolver should return local media")
         expect(destination.subtitleURL == subtitleURL.standardizedFileURL, "resolver should return subtitle URL")
         expect(destination.seekTime == 13, "resolver should add subtitle delay")
+        expect(destination.subtitleRange == 13...14.5, "resolver should apply delay to the loop range")
+        let rangeCases: [(TimeInterval, ClosedRange<TimeInterval>?)] = [
+            (14, 13...14),
+            (12, nil),
+            (0, 13...14.5)
+        ]
+        for (duration, expectedRange) in rangeCases {
+            expect(
+                VideoMiningHistoryNavigationResolver.clampedPlaybackRange(
+                    13...14.5,
+                    duration: duration
+                ) == expectedRange,
+                "loop range should clamp to duration \(duration)"
+            )
+        }
+
+        let focusItems = [
+            storeItem(id: "later", videoURL: videoURL, subtitleURL: subtitleURL, cueStart: 30, cueEnd: 32),
+            storeItem(id: "current", videoURL: videoURL, subtitleURL: subtitleURL),
+            storeItem(id: "middle", videoURL: videoURL, subtitleURL: subtitleURL, cueStart: 20, cueEnd: 22),
+            storeItem(
+                id: "other-video",
+                videoURL: directory.appendingPathComponent("Episode 2.mkv"),
+                subtitleURL: subtitleURL
+            )
+        ]
+        let currentMediaIdentity = VideoMediaIdentity.localFile(
+            path: videoURL.standardizedFileURL.path
+        )
+        func focusedID(
+            _ items: [VideoMiningHistoryItem],
+            at time: TimeInterval,
+            delay: TimeInterval = 0
+        ) -> String? {
+            VideoMiningHistoryFocusResolver.currentItem(
+                in: items,
+                currentMediaIdentity: currentMediaIdentity,
+                currentVideoURL: videoURL,
+                playbackTime: time,
+                subtitleDelay: delay
+            )?.id
+        }
+        func relativeID(
+            _ items: [VideoMiningHistoryItem],
+            at time: TimeInterval,
+            offset: Int
+        ) -> String? {
+            VideoMiningHistoryFocusResolver.relativeItem(
+                in: items,
+                currentMediaIdentity: currentMediaIdentity,
+                currentVideoURL: videoURL,
+                playbackTime: time,
+                subtitleDelay: 0,
+                offset: offset
+            )?.id
+        }
+        expect(focusedID(focusItems, at: 13) == "current", "focus should follow playback time")
+        expect(focusedID(focusItems, at: 15) == nil, "focus should be empty between subtitles")
+        expect(focusedID(focusItems, at: 12.75, delay: 0.5) == nil, "focus should apply subtitle delay")
+
+        for (time, offset, expectedID) in [
+            (13.0, 1, "middle"),
+            (40.0, 1, "current"),
+            (21.0, -1, "current"),
+            (13.0, -1, "later")
+        ] {
+            expect(
+                relativeID(focusItems, at: time, offset: offset) == expectedID,
+                "relative history navigation should resolve \(expectedID)"
+            )
+        }
+        let overlappingItems = [
+            storeItem(id: "older-later-start", videoURL: videoURL, subtitleURL: subtitleURL, cueStart: 15, cueEnd: 25),
+            storeItem(id: "newer-earlier-start", videoURL: videoURL, subtitleURL: subtitleURL, cueStart: 10, cueEnd: 20)
+        ]
+        expect(
+            focusedID(overlappingItems, at: 16) == "newer-earlier-start",
+            "overlapping history focus should prefer the latest saved item"
+        )
+        for offset in [-1, 1] {
+            expect(
+                relativeID(overlappingItems, at: 16, offset: offset) == "older-later-start",
+                "relative navigation should leave the focused overlapping item"
+            )
+        }
 
         let missingVideo = VideoMiningHistoryNavigationResolver.resolve(
             item: storeItem(
@@ -250,6 +335,7 @@ private enum VideoMiningHistoryTests {
             return
         }
         expect(legacyDestination.seekTime == 0, "negative delayed seek should clamp to zero")
+        expect(legacyDestination.subtitleRange == nil, "invalid subtitle range should not loop")
 
         let legacyUnavailable = VideoMiningHistoryNavigationResolver.resolve(
             item: legacyItem,
@@ -272,12 +358,15 @@ private enum VideoMiningHistoryTests {
     }
 
     private static func storeItem(
+        id: String = UUID().uuidString,
         videoURL: URL,
         subtitleURL: URL,
-        subtitleFormat: SubtitleFormat
+        subtitleFormat: SubtitleFormat = .srt,
+        cueStart: TimeInterval = 12.5,
+        cueEnd: TimeInterval = 14
     ) -> VideoMiningHistoryItem {
         VideoMiningHistoryItem(
-            id: UUID().uuidString,
+            id: id,
             createdAt: Date(),
             subtitleText: "字幕",
             videoFileName: videoURL.lastPathComponent,
@@ -286,8 +375,8 @@ private enum VideoMiningHistoryTests {
             subtitleSourcePath: subtitleURL.standardizedFileURL.path,
             subtitleFormat: subtitleFormat,
             embeddedSubtitleTrackID: nil,
-            cueStart: 12.5,
-            cueEnd: 14
+            cueStart: cueStart,
+            cueEnd: cueEnd
         )
     }
 }

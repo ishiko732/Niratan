@@ -74,6 +74,21 @@ private enum ShortcutScopeResolutionTests {
             "Sasayaki and Reader scopes can be active together"
         )
 
+        let unboundLoop = ShortcutAction(
+            id: "video.toggleMiningHistoryLoop",
+            titleKey: "Toggle Focused Mining Subtitle Loop",
+            category: .video,
+            scopes: [.video]
+        )
+        expect(!unboundLoop.hasDefaultBinding, "an action may require user assignment")
+        expect(
+            ShortcutConflictChecker.relationship(
+                between: unboundLoop,
+                and: video
+            ) == .none,
+            "an unbound action should not conflict until the user assigns a shortcut"
+        )
+
         print("Shortcut scope resolution tests passed")
     }
 }

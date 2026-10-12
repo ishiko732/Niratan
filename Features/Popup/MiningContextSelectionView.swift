@@ -106,7 +106,7 @@ struct MiningContextSelectionView: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 10)
         }
-        .frame(maxHeight: 360)
+        .frame(minHeight: 140, idealHeight: 220, maxHeight: 360)
     }
 
     private var rangeControls: some View {

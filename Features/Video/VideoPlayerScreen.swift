@@ -48,6 +48,7 @@ struct VideoPlayerScreen: View {
     @State var isInspectorVisible = false
     @State var isMiningHistoryVisible = false
     @State var selectedStudySidebarTab: VideoStudySidebarTab = .history
+    @State var loopingMiningHistoryItemID: String?
     @State var isPlaybackChromeVisible = true
     @State private var isSpeedPanelVisible = false
     @State private var isSavingScreenshot = false
@@ -109,6 +110,16 @@ struct VideoPlayerScreen: View {
 
     var model: VideoPlayerViewModel {
         modelStore.model
+    }
+
+    var focusedMiningHistoryItemID: String? {
+        VideoMiningHistoryFocusResolver.currentItem(
+            in: miningHistory.items,
+            currentMediaIdentity: model.currentMediaIdentity,
+            currentVideoURL: model.currentURL,
+            playbackTime: model.snapshot.currentTime,
+            subtitleDelay: model.snapshot.subtitleDelay
+        )?.id
     }
 
     private var subtitleOverlayCues: [SubtitleCue] {
@@ -286,6 +297,12 @@ struct VideoPlayerScreen: View {
                     schedulePlaybackChromeAutoHide()
                 }
             }
+            .onChange(of: miningHistory.items.map(\.id)) { _, itemIDs in
+                guard let loopingMiningHistoryItemID,
+                      !itemIDs.contains(loopingMiningHistoryItemID) else { return }
+                cancelMiningHistoryNavigation()
+                model.clearABLoop()
+            }
             .onChange(of: studySidebarWidth, initial: true) { _, _ in
                 synchronizeVideoWindowLayout()
             }
@@ -423,7 +440,19 @@ struct VideoPlayerScreen: View {
                 )
                 updateSubtitleGapPlayback()
             }
-            .onChange(of: model.currentURL) { oldURL, newURL in
+            .onChange(of: model.currentURL) { _, newURL in
+                if let loopingItemID = loopingMiningHistoryItemID,
+                   !miningHistory.items.contains(where: {
+                       $0.id == loopingItemID
+                           && VideoMiningHistoryFocusResolver.matchesCurrentMedia(
+                               $0,
+                               currentMediaIdentity: model.currentMediaIdentity,
+                               currentVideoURL: newURL
+                           )
+                   }) {
+                    cancelMiningHistoryNavigation()
+                    model.clearABLoop()
+                }
                 subtitleTrackExtractionTask?.cancel()
                 subtitleTrackExtractionTask = nil
                 activeSubtitleTrackExtractionKey = nil
@@ -478,6 +507,8 @@ struct VideoPlayerScreen: View {
                     VideoMiningHistorySidebar(
                         selectedTab: $selectedStudySidebarTab,
                         items: miningHistory.items,
+                        focusedItemID: focusedMiningHistoryItemID,
+                        loopingItemID: loopingMiningHistoryItemID,
                         transcript: sidebarTranscript,
                         chapters: sidebarChapters,
                         currentTime: sidebarCurrentTime,
@@ -496,16 +527,21 @@ struct VideoPlayerScreen: View {
                         onJump: { item in
                             navigateToHistoryItem(item)
                         },
+                        onToggleLoop: { item in
+                            toggleMiningHistoryLoop(for: item)
+                        },
                         onSeekTranscript: { time in
                             dismissVideoPopupsIfNeeded()
                             model.seek(to: time + model.snapshot.subtitleDelay)
                         },
                         onSetTranscriptABLoopStart: { time in
                             dismissVideoPopupsIfNeeded()
+                            cancelMiningHistoryNavigation()
                             model.setABLoopStart(at: time)
                         },
                         onSetTranscriptABLoopEnd: { time in
                             dismissVideoPopupsIfNeeded()
+                            cancelMiningHistoryNavigation()
                             model.setABLoopEnd(at: time)
                         },
                         onAlignPreviousSubtitle: {
@@ -903,11 +939,11 @@ struct VideoPlayerScreen: View {
                             revealPlaybackChrome(scheduleHide: true)
                         },
                         onPrevious: {
-                            model.playPrevious()
+                            playPreviousVideo()
                             revealPlaybackChrome(scheduleHide: true)
                         },
                         onNext: {
-                            model.playNext()
+                            playNextVideo()
                             revealPlaybackChrome(scheduleHide: true)
                         },
                         onSetVolume: { volume in
@@ -1104,14 +1140,17 @@ struct VideoPlayerScreen: View {
             },
             onSetABLoopStart: {
                 dismissVideoPopupsIfNeeded()
+                cancelMiningHistoryNavigation()
                 model.setABLoopStart()
             },
             onSetABLoopEnd: {
                 dismissVideoPopupsIfNeeded()
+                cancelMiningHistoryNavigation()
                 model.setABLoopEnd()
             },
             onClearABLoop: {
                 dismissVideoPopupsIfNeeded()
+                cancelMiningHistoryNavigation()
                 model.clearABLoop()
             },
             onSetAspectRatio: { aspectRatio in
@@ -1129,6 +1168,7 @@ struct VideoPlayerScreen: View {
             onSelectTrack: { type, id in
                 dismissVideoPopupsIfNeeded()
                 if type == .subtitle {
+                    cancelMiningHistoryNavigationForMediaChange()
                     if let id {
                         selectSubtitleTrack(id, rememberSelection: true)
                     } else {
@@ -1143,22 +1183,27 @@ struct VideoPlayerScreen: View {
             },
             onSelectRemoteSubtitle: { option in
                 dismissVideoPopupsIfNeeded()
+                cancelMiningHistoryNavigationForMediaChange()
                 loadRemoteSubtitle(option, rememberSelection: true)
             },
             onSelectJimakuSubtitle: { file in
                 dismissVideoPopupsIfNeeded()
+                cancelMiningHistoryNavigationForMediaChange()
                 loadJimakuSubtitle(file)
             },
             onSelectAJATTSubtitle: { file in
                 dismissVideoPopupsIfNeeded()
+                cancelMiningHistoryNavigationForMediaChange()
                 loadAJATTSubtitle(file)
             },
             onSelectOpenSubtitles: { option in
                 dismissVideoPopupsIfNeeded()
+                cancelMiningHistoryNavigationForMediaChange()
                 loadCatalogSubtitle(option: option, id: option.id, name: option.name, source: .openSubtitles)
             },
             onSelectExternalSubtitle: {
                 dismissVideoPopupsIfNeeded()
+                cancelMiningHistoryNavigationForMediaChange()
                 restoreRememberedExternalSubtitle()
             },
             onSelectRemoteQuality: { option in
@@ -1171,8 +1216,7 @@ struct VideoPlayerScreen: View {
             },
             onClearPrimarySubtitle: {
                 dismissVideoPopupsIfNeeded()
-                applySubtitlesOff(clearPrimary: true, rememberSelection: true)
-                showSubtitleTrackOSD(track: nil)
+                selectSubtitleTrackFromUser(nil)
             },
             onOpenTranscript: {
                 toggleTranscriptSidebar()
@@ -1259,11 +1303,11 @@ struct VideoPlayerScreen: View {
             },
             previousEpisode: {
                 guard model.playlist.previousURL != nil else { return }
-                model.playPrevious()
+                playPreviousVideo()
             },
             nextEpisode: {
                 guard model.playlist.nextURL != nil else { return }
-                model.playNext()
+                playNextVideo()
             },
             setSpeed: { speed in
                 dismissVideoPopupsIfNeeded()
@@ -1283,25 +1327,23 @@ struct VideoPlayerScreen: View {
             },
             setABLoopStart: {
                 dismissVideoPopupsIfNeeded()
+                cancelMiningHistoryNavigation()
                 model.setABLoopStart()
             },
             setABLoopEnd: {
                 dismissVideoPopupsIfNeeded()
+                cancelMiningHistoryNavigation()
                 model.setABLoopEnd()
             },
             clearABLoop: {
                 dismissVideoPopupsIfNeeded()
+                cancelMiningHistoryNavigation()
                 model.clearABLoop()
             },
             selectTrack: { type, id in
                 dismissVideoPopupsIfNeeded()
                 if type == .subtitle {
-                    if let id {
-                        selectSubtitleTrack(id, rememberSelection: true)
-                    } else {
-                        applySubtitlesOff(clearPrimary: true, rememberSelection: true)
-                        showSubtitleTrackOSD(track: nil)
-                    }
+                    selectSubtitleTrackFromUser(id)
                     return
                 }
                 model.selectTrack(type: type, id: id)
@@ -1324,8 +1366,7 @@ struct VideoPlayerScreen: View {
             },
             clearPrimarySubtitle: {
                 dismissVideoPopupsIfNeeded()
-                applySubtitlesOff(clearPrimary: true, rememberSelection: true)
-                showSubtitleTrackOSD(track: nil)
+                selectSubtitleTrackFromUser(nil)
             },
             toggleSubtitlesVisible: {
                 toggleSubtitlesVisible()
@@ -1846,6 +1887,7 @@ enum VideoMiningHistoryNotice: String, Identifiable {
     case copied
     case noSubtitle
     case disabled
+    case loopUnavailable
 
     var id: String { rawValue }
 
@@ -1859,6 +1901,8 @@ enum VideoMiningHistoryNotice: String, Identifiable {
             "No subtitle is active at the current time."
         case .disabled:
             "Mining History is disabled in Video Settings."
+        case .loopUnavailable:
+            "Unable to loop this subtitle."
         }
     }
 
@@ -1866,7 +1910,7 @@ enum VideoMiningHistoryNotice: String, Identifiable {
         switch self {
         case .saved, .copied:
             "checkmark.circle.fill"
-        case .noSubtitle, .disabled:
+        case .noSubtitle, .disabled, .loopUnavailable:
             "exclamationmark.triangle.fill"
         }
     }

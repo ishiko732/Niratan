@@ -4,6 +4,7 @@ import Foundation
 struct SelectionSnapshot: Equatable {
     let text: String
     var screenBounds: CGRect? = nil
+    var sentence: String? = nil
 }
 
 enum SelectionLookupError: Error, Equatable {
@@ -14,6 +15,13 @@ enum SelectionLookupError: Error, Equatable {
 }
 
 enum SelectionTextValidator {
+    static func context(_ surroundingText: String?, for selectedText: String) -> String? {
+        guard let surroundingText, surroundingText.utf16.count <= 16_384 else { return nil }
+        let context = surroundingText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !context.isEmpty, context.contains(selectedText) else { return nil }
+        return context
+    }
+
     static func validate(
         _ text: String?,
         screenBounds: CGRect? = nil
@@ -22,6 +30,24 @@ enum SelectionTextValidator {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .failure(.noSelection) }
         return .success(SelectionSnapshot(text: trimmed, screenBounds: screenBounds))
+    }
+}
+
+enum ClipboardSelectionContext {
+    private struct Payload: Decodable {
+        let text: String
+        let sentence: String
+    }
+
+    static func sentence(html: String?, selectedText: String) -> String? {
+        guard let html, html.utf8.count <= 131_072 else { return nil }
+        let parts = html.components(separatedBy: "data-niratan-context=\"")
+        guard parts.count == 2, let end = parts[1].firstIndex(of: "\"") else { return nil }
+        let encoded = String(parts[1][..<end])
+        guard let data = Data(base64Encoded: encoded), data.count <= 65_536,
+              let payload = try? JSONDecoder().decode(Payload.self, from: data),
+              payload.text.trimmingCharacters(in: .whitespacesAndNewlines) == selectedText else { return nil }
+        return SelectionTextValidator.context(payload.sentence, for: selectedText)
     }
 }
 
