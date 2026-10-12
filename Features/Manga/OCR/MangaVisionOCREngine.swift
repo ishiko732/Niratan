@@ -55,7 +55,8 @@ actor MangaVisionOCREngine {
         try await recognizeWithLayout(image, rightToLeft: rightToLeft).page
     }
 
-    func recognizeWithLayout(_ image: CGImage, rightToLeft: Bool = true) async throws
+    func recognizeWithLayout(_ image: CGImage, rightToLeft: Bool = true,
+                             onProgress: @escaping @Sendable (MangaOCRPageResult, Int, Int) async throws -> Void = { _, _, _ in }) async throws
         -> (page: MangaOCRPageResult, usedDetector: Bool, fallback: String?) {
         let size = CGSize(width: image.width, height: image.height)
         var fallback: String?
@@ -71,10 +72,13 @@ actor MangaVisionOCREngine {
                 fallback = "Comic detector unavailable or failed; whole-page Vision used."
             }
             if let regions {
-                let page = try await recognizeCrops(image, regions: regions, rightToLeft: rightToLeft)
+                let page = try await recognizeCrops(image, regions: regions, rightToLeft: rightToLeft, onProgress: onProgress)
                 return (page, true, nil)
             }
         }
+        try Task.checkCancellation()
+        try await onProgress(.init(imageSize: size, blocks: []), 0, 1)
+        try Task.checkCancellation()
         var lines: [Line]
         if configuration.layout == .tiles {
             let tiles = MangaOCRPageTiling.plan(width: image.width, height: image.height)
@@ -102,22 +106,33 @@ actor MangaVisionOCREngine {
                 score: Double(line.confidence)
             )
         }
-        return (MangaOCRPageResult(imageSize: size, blocks: blocks), false, fallback)
+        let page = MangaOCRPageResult(imageSize: size, blocks: blocks)
+        try Task.checkCancellation()
+        try await onProgress(page, 1, 1)
+        try Task.checkCancellation()
+        return (page, false, fallback)
     }
 
-    private func recognizeCrops(
+    func recognizeCrops(
         _ image: CGImage,
         regions: [MangaDetectedTextRegion],
-        rightToLeft: Bool
+        rightToLeft: Bool,
+        onProgress: @escaping @Sendable (MangaOCRPageResult, Int, Int) async throws -> Void
     ) async throws -> MangaOCRPageResult {
         let size = CGSize(width: image.width, height: image.height)
         let order = MangaOCRReadingOrder.order(regions.map(\.rect), rightToLeft: rightToLeft)
         var blocks: [MangaOCRBlock] = []
-        for index in order {
+        try Task.checkCancellation()
+        try await onProgress(.init(imageSize: size, blocks: []), 0, order.count)
+        for (processed, index) in order.enumerated() {
             try Task.checkCancellation()
-            guard let block = try await recognizeBlock(image, region: regions[index]) else { continue }
-            blocks.append(block)
+            if let block = try await recognizeBlock(image, region: regions[index]) {
+                blocks.append(block)
+            }
+            try Task.checkCancellation()
+            try await onProgress(.init(imageSize: size, blocks: blocks), processed + 1, order.count)
         }
+        try Task.checkCancellation()
         return MangaOCRPageResult(imageSize: size, blocks: blocks)
     }
 

@@ -7,8 +7,10 @@ import UniformTypeIdentifiers
 private actor Events {
     var ids: [MangaOCRProviderID] = []
     var entered = false
+    var progress: [Int] = []
     func record(_ id: MangaOCRProviderID) { ids.append(id) }
     func enter() { entered = true }
+    func recordProgress(_ completed: Int) { progress.append(completed) }
 }
 private struct StubProvider: MangaOCRProvider {
     let id: MangaOCRProviderID
@@ -21,6 +23,23 @@ private struct StubProvider: MangaOCRProvider {
         if failure { throw MangaOCREngineError.modelsMissing }
         return MangaOCRProviderOutput(page: .init(imageSize: CGSize(width: image.width, height: image.height), blocks: []),
             metadata: .init(signature: "fake", pipeline: "test", device: "none", fallback: nil))
+    }
+}
+private struct OverloadProvider: MangaOCRProvider {
+    let id = MangaOCRProviderID.appleVision
+    func recognize(_ image: CGImage, language: MangaOCRLanguage, rightToLeft: Bool) async throws -> MangaOCRProviderOutput {
+        output(image, signature: "whole-page")
+    }
+    func recognize(_ image: CGImage, language: MangaOCRLanguage, rightToLeft: Bool,
+                   onProgress: @escaping @Sendable (MangaOCRPageResult, Int, Int) async throws -> Void) async throws -> MangaOCRProviderOutput {
+        let result = output(image, signature: "progressive")
+        try await onProgress(result.page, 0, 1)
+        try await onProgress(result.page, 1, 1)
+        return result
+    }
+    private func output(_ image: CGImage, signature: String) -> MangaOCRProviderOutput {
+        .init(page: .init(imageSize: CGSize(width: image.width, height: image.height), blocks: []),
+              metadata: .init(signature: signature, pipeline: "test", device: "none", fallback: nil))
     }
 }
 @main struct ProviderTests {
@@ -39,6 +58,7 @@ private struct StubProvider: MangaOCRProvider {
                 "processedSize": ["width": processedWidth, "height": processedHeight]]])
     }
     static func main() async throws {
+        try await PaddleProgressTests.run()
         let defaults = UserDefaults(suiteName: "Niratan.PaddleEndpointTests.\(UUID().uuidString)")!
         defer { defaults.removeObject(forKey: MangaPaddleOCRSettings.defaultsKey) }
         check(MangaPaddleOCRSettings.serviceURL(defaults: defaults) == MangaPaddleOCRSettings.defaultServiceURL)
@@ -94,6 +114,47 @@ private struct StubProvider: MangaOCRProvider {
         context.setFillColor(CGColor(gray: 1, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: 20, height: 12))
         context.setFillColor(CGColor(gray: 0, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: 8, height: 4))
         let image = context.makeImage()!
+        let progressEvents = Events()
+        let legacy: any MangaOCRProvider = StubProvider(id: .appleVision)
+        _ = try await legacy.recognize(image, language: .japanese, rightToLeft: true) { page, completed, total in
+            precondition(total == 1 && page.imageSize == CGSize(width: 20, height: 12))
+            await progressEvents.recordProgress(completed)
+        }
+        check(await progressEvents.progress == [0, 1])
+        let cancelledBeforeInference = Events()
+        do {
+            _ = try await StubProvider(id: .appleVision, events: cancelledBeforeInference)
+                .recognize(image, language: .japanese, rightToLeft: true) { _, _, _ in throw CancellationError() }
+            fatalError("Progress cancellation was ignored")
+        } catch is CancellationError { }
+        check(await cancelledBeforeInference.entered == false)
+
+        let blankContext = CGContext(data: nil, width: 128, height: 128, bitsPerComponent: 8, bytesPerRow: 512,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        blankContext.setFillColor(CGColor(gray: 1, alpha: 1))
+        blankContext.fill(CGRect(x: 0, y: 0, width: 128, height: 128))
+        let blank = blankContext.makeImage()!
+        let vision = MangaVisionOCREngine()
+        let regions = [
+            MangaDetectedTextRegion(rect: CGRect(x: 10, y: 10, width: 40, height: 80), score: 1, classID: 1, insideBubble: true),
+            MangaDetectedTextRegion(rect: CGRect(x: 70, y: 10, width: 40, height: 80), score: 1, classID: 1, insideBubble: true)
+        ]
+        let cropEvents = Events()
+        let blankPage = try await vision.recognizeCrops(blank, regions: regions, rightToLeft: true) { page, completed, total in
+            precondition(total == 2 && page.blocks.isEmpty)
+            await cropEvents.recordProgress(completed)
+        }
+        check(blankPage.blocks.isEmpty)
+        check(await cropEvents.progress == [0, 1, 2])
+        let cancelledCropEvents = Events()
+        do {
+            _ = try await vision.recognizeCrops(blank, regions: regions, rightToLeft: true) { _, completed, _ in
+                await cancelledCropEvents.recordProgress(completed)
+                if completed == 1 { throw CancellationError() }
+            }
+            fatalError("Crop progress cancellation was ignored")
+        } catch is CancellationError { }
+        check(await cancelledCropEvents.progress == [0, 1])
         do {
             _ = try await MangaPaddleOCRProvider(serviceURL: "invalid").recognize(image, language: .japanese, rightToLeft: true)
             fatalError("Invalid endpoint must fail before networking")
@@ -113,6 +174,14 @@ private struct StubProvider: MangaOCRProvider {
         let orientedAgain = try MangaOCRProviderImage.decode(MangaOCRProviderImage.png(oriented))
         check(try MangaOCRProviderImage.pixelSHA256(oriented) == MangaOCRProviderImage.pixelSHA256(orientedAgain))
         let runner = MangaOCRComparisonRunner(), events = Events()
+        let legacyReport = try await runner.run(data: png, providers: [OverloadProvider()],
+            language: .japanese, rightToLeft: true) { _ in }
+        precondition(legacyReport.runs.first?.output?.metadata.signature == "whole-page")
+        let dispatchProgress = Events()
+        let progressiveReport = try await runner.run(data: png, providers: [OverloadProvider()],
+            language: .japanese, rightToLeft: true, onProgress: { await dispatchProgress.recordProgress($0.completed) }) { _ in }
+        precondition(progressiveReport.runs.first?.output?.metadata.signature == "progressive")
+        check(await dispatchProgress.progress == [0, 1])
         let report = try await runner.run(data: png, providers: [StubProvider(id: .mangaOCR, failure: true), StubProvider(id: .appleVision)],
             language: .japanese, rightToLeft: true) { await events.record($0.providerID) }
         precondition(report.runs.count == 2 && report.runs[0].error != nil && report.runs[1].output != nil)

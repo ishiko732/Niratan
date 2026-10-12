@@ -34,6 +34,23 @@ nonisolated struct MangaOCRProviderOutput: Codable, Sendable {
 nonisolated protocol MangaOCRProvider: Sendable {
     var id: MangaOCRProviderID { get }
     func recognize(_ image: CGImage, language: MangaOCRLanguage, rightToLeft: Bool) async throws -> MangaOCRProviderOutput
+    /// Cumulative page snapshots; counts include empty detected regions, or one whole-page fallback operation.
+    func recognize(_ image: CGImage, language: MangaOCRLanguage, rightToLeft: Bool,
+                   onProgress: @escaping @Sendable (MangaOCRPageResult, Int, Int) async throws -> Void) async throws -> MangaOCRProviderOutput
+}
+
+extension MangaOCRProvider {
+    nonisolated func recognize(_ image: CGImage, language: MangaOCRLanguage, rightToLeft: Bool,
+                              onProgress: @escaping @Sendable (MangaOCRPageResult, Int, Int) async throws -> Void) async throws -> MangaOCRProviderOutput {
+        try Task.checkCancellation()
+        try await onProgress(.init(imageSize: CGSize(width: image.width, height: image.height), blocks: []), 0, 1)
+        try Task.checkCancellation()
+        let output = try await recognize(image, language: language, rightToLeft: rightToLeft)
+        try Task.checkCancellation()
+        try await onProgress(output.page, 1, 1)
+        try Task.checkCancellation()
+        return output
+    }
 }
 
 nonisolated enum MangaOCRProviders {
@@ -44,7 +61,7 @@ nonisolated enum MangaOCRProviders {
         case .mangaOCR: MangaLocalOCRProvider(model: .mangaOCR, engine: engine)
         case .mangaCTC: MangaLocalOCRProvider(model: .mangaCTC, engine: engine)
         case .appleVision: MangaAppleVisionProvider(store: store, localEngine: engine)
-        case .paddleVL: MangaPaddleOCRProvider()
+        case .paddleVL: MangaPaddleOCRProvider(store: store, localEngine: engine)
         }
     }
 }
@@ -60,8 +77,13 @@ nonisolated struct MangaLocalOCRProvider: MangaOCRProvider {
     }
 
     func recognize(_ image: CGImage, language: MangaOCRLanguage, rightToLeft: Bool) async throws -> MangaOCRProviderOutput {
+        try await recognize(image, language: language, rightToLeft: rightToLeft, onProgress: { _, _, _ in })
+    }
+
+    func recognize(_ image: CGImage, language: MangaOCRLanguage, rightToLeft: Bool,
+                   onProgress: @escaping @Sendable (MangaOCRPageResult, Int, Int) async throws -> Void) async throws -> MangaOCRProviderOutput {
         try Task.checkCancellation()
-        let page = try await engine.recognize(image, model: model, rightToLeft: rightToLeft)
+        let page = try await engine.recognize(image, model: model, rightToLeft: rightToLeft, onProgress: onProgress)
         try Task.checkCancellation()
         return MangaOCRProviderOutput(page: page, metadata: MangaOCRProviderMetadata(
             signature: engine.engineSignature(for: model),
@@ -88,8 +110,13 @@ nonisolated struct MangaAppleVisionProvider: MangaOCRProvider {
     }
 
     func recognize(_ image: CGImage, language: MangaOCRLanguage, rightToLeft: Bool) async throws -> MangaOCRProviderOutput {
+        try await recognize(image, language: language, rightToLeft: rightToLeft, onProgress: { _, _, _ in })
+    }
+
+    func recognize(_ image: CGImage, language: MangaOCRLanguage, rightToLeft: Bool,
+                   onProgress: @escaping @Sendable (MangaOCRPageResult, Int, Int) async throws -> Void) async throws -> MangaOCRProviderOutput {
         let engine = language == .english ? english : japanese
-        let result = try await engine.recognizeWithLayout(image, rightToLeft: rightToLeft)
+        let result = try await engine.recognizeWithLayout(image, rightToLeft: rightToLeft, onProgress: onProgress)
         try Task.checkCancellation()
         let suffix = result.usedDetector ? "detector-\(store.fingerprint(for: .textDetector))" : "page"
         return MangaOCRProviderOutput(page: result.page, metadata: MangaOCRProviderMetadata(

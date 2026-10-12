@@ -3,7 +3,18 @@ import OSLog
 
 @MainActor
 final class ExternalOCROverlayController {
-    private var panels: [NSPanel] = []
+    private var renderedBlocks: [(block: MangaOCRBlock, panel: NSPanel)] = []
+    private var context: RenderContext?
+    private var interactionEnabled = true
+    private var suspended = false
+    private var panels: [NSPanel] { renderedBlocks.map(\.panel) }
+
+    private struct RenderContext: Equatable {
+        let imageSize: CGSize
+        let screenFrame: CGRect
+        let contentLanguage: ContentLanguageProfile
+        let scanLength: Int
+    }
 
     enum OverlayError: LocalizedError {
         case tooManyBlocks
@@ -20,9 +31,36 @@ final class ExternalOCROverlayController {
         onDismiss: @escaping () -> Void = {},
         onSelection: @escaping (ExternalOCRSelection, CGRect) -> Void
     ) throws {
-        close()
         guard page.blocks.count <= 128 else { throw OverlayError.tooManyBlocks }
+        close()
+        try update(page: page, screenFrame: screenFrame, contentLanguage: contentLanguage,
+                   scanLength: scanLength, onDismiss: onDismiss, onSelection: onSelection)
+    }
+
+    func update(
+        page: MangaOCRPageResult,
+        screenFrame: CGRect,
+        contentLanguage: ContentLanguageProfile = .japanese,
+        scanLength: Int = 32,
+        onDismiss: @escaping () -> Void = {},
+        onSelection: @escaping (ExternalOCRSelection, CGRect) -> Void
+    ) throws {
+        guard page.blocks.count <= 128 else { throw OverlayError.tooManyBlocks }
+        let nextContext = RenderContext(imageSize: page.imageSize, screenFrame: screenFrame,
+                                        contentLanguage: contentLanguage, scanLength: scanLength)
+        if context != nextContext {
+            for panel in panels { panel.orderOut(nil); panel.close() }
+            renderedBlocks.removeAll()
+        }
+        context = nextContext
+        let previous = renderedBlocks
+        let retained = ExternalOCRBlockReconciliation.retainedIndices(previous: previous.map(\.block), next: page.blocks)
+        var nextBlocks: [(block: MangaOCRBlock, panel: NSPanel)] = []
         for (index, block) in page.blocks.enumerated() {
+            if let oldIndex = retained[index] {
+                nextBlocks.append(previous[oldIndex])
+                continue
+            }
             // A single block keeps sentence grouping from joining distinct speech bubbles.
             let regions = MangaOCRRegionBuilder.regions(
                 from: MangaOCRPageResult(imageSize: page.imageSize, blocks: [block]),
@@ -47,18 +85,26 @@ final class ExternalOCROverlayController {
             view.rects = rects.map { $0.offsetBy(dx: -frame.minX, dy: -frame.minY) }
             view.contentLanguage = contentLanguage
             view.scanLength = scanLength
+            view.interactionEnabled = interactionEnabled
             view.setAccessibilityElement(true)
             view.setAccessibilityRole(.textArea)
             view.setAccessibilityValue(block.text)
             view.onSelection = onSelection
             view.onClose = { [weak self] in self?.close(); onDismiss() }
             panel.contentView = view
-            panel.orderFrontRegardless()
-            panels.append(panel)
+            if !suspended { panel.orderFrontRegardless() }
+            nextBlocks.append((block, panel))
         }
+        let retainedIndices = Set(retained.compactMap { $0 })
+        for (index, item) in previous.enumerated() where !retainedIndices.contains(index) {
+            item.panel.orderOut(nil)
+            item.panel.close()
+        }
+        renderedBlocks = nextBlocks
     }
 
     func setInteractionEnabled(_ enabled: Bool) {
+        interactionEnabled = enabled
         for panel in panels {
             guard let view = panel.contentView as? ExternalOCRBlockView else { continue }
             view.interactionEnabled = enabled
@@ -67,18 +113,23 @@ final class ExternalOCROverlayController {
     }
 
     func suspend() {
+        suspended = true
         setInteractionEnabled(false)
         for panel in panels { panel.orderOut(nil) }
     }
 
     func resume() {
+        suspended = false
         setInteractionEnabled(true)
         for panel in panels { panel.orderFrontRegardless() }
     }
 
     func close() {
         for panel in panels { panel.orderOut(nil); panel.close() }
-        panels.removeAll()
+        renderedBlocks.removeAll()
+        context = nil
+        interactionEnabled = true
+        suspended = false
     }
 }
 

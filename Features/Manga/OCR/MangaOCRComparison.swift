@@ -71,6 +71,15 @@ nonisolated struct MangaOCRComparisonRun: Codable, Sendable, Identifiable {
     let error: String?
 }
 
+nonisolated struct MangaOCRComparisonProgress: Identifiable, Sendable {
+    let id: UUID
+    let providerID: MangaOCRProviderID
+    let page: MangaOCRPageResult
+    let completed: Int
+    let total: Int
+    let elapsedSeconds: Double
+}
+
 nonisolated struct MangaOCRComparisonReport: Codable, Sendable {
     let imageSHA256: String
     let imageSize: CGSize
@@ -92,13 +101,15 @@ actor MangaOCRComparisonRunner {
 
     func run(data: Data, providers: [MangaOCRProviderID], language: MangaOCRLanguage,
              rightToLeft: Bool, modelDirectory: URL? = nil,
+             onProgress: (@Sendable (MangaOCRComparisonProgress) async throws -> Void)? = nil,
              onResult: @Sendable (MangaOCRComparisonRun) async -> Void) async throws -> MangaOCRComparisonReport {
         try await run(data: data, providers: providers.map { MangaOCRProviders.provider($0, modelDirectory: modelDirectory) },
-                      language: language, rightToLeft: rightToLeft, onResult: onResult)
+                      language: language, rightToLeft: rightToLeft, onProgress: onProgress, onResult: onResult)
     }
 
     func run(data: Data, providers: [any MangaOCRProvider], language: MangaOCRLanguage,
              rightToLeft: Bool,
+             onProgress: (@Sendable (MangaOCRComparisonProgress) async throws -> Void)? = nil,
              onResult: @Sendable (MangaOCRComparisonRun) async -> Void) async throws -> MangaOCRComparisonReport {
         guard !running else { throw MangaOCREngineError.inferenceFailed(String(localized: "An OCR comparison is already running.")) }
         running = true
@@ -110,6 +121,7 @@ actor MangaOCRComparisonRunner {
             rightToLeft: rightToLeft, runs: [])
         for provider in providers {
             try Task.checkCancellation()
+            let runID = UUID()
             let started = ContinuousClock.now
             let output: MangaOCRProviderOutput?
             let errorText: String?
@@ -117,7 +129,18 @@ actor MangaOCRComparisonRunner {
                 if language != .japanese && (provider.id == .mangaOCR || provider.id == .mangaCTC) {
                     throw MangaOCRComparisonError.japaneseOnly
                 }
-                output = try await provider.recognize(image, language: language, rightToLeft: rightToLeft)
+                if let onProgress {
+                    output = try await provider.recognize(image, language: language, rightToLeft: rightToLeft) { page, completed, total in
+                        try Task.checkCancellation()
+                        let elapsed = started.duration(to: .now).components
+                        try await onProgress(MangaOCRComparisonProgress(id: runID, providerID: provider.id,
+                            page: page, completed: completed, total: total,
+                            elapsedSeconds: Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18))
+                        try Task.checkCancellation()
+                    }
+                } else {
+                    output = try await provider.recognize(image, language: language, rightToLeft: rightToLeft)
+                }
                 errorText = nil
             } catch is CancellationError {
                 throw CancellationError()
@@ -127,7 +150,7 @@ actor MangaOCRComparisonRunner {
             }
             try Task.checkCancellation()
             let elapsed = started.duration(to: .now).components
-            let run = MangaOCRComparisonRun(id: UUID(), providerID: provider.id,
+            let run = MangaOCRComparisonRun(id: runID, providerID: provider.id,
                 elapsedSeconds: Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18,
                 output: output, error: errorText)
             report.runs.append(run)

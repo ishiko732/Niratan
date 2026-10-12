@@ -24,6 +24,7 @@ struct MangaOCRComparisonView: View {
     @State private var language: MangaOCRLanguage = .japanese
     @State private var rightToLeft = true
     @State private var runs: [MangaOCRComparisonRun] = []
+    @State private var partials: [MangaOCRComparisonProgress] = []
     @State private var report: MangaOCRComparisonReport?
     @State private var selectedRunID: UUID?
     @State private var error: String?
@@ -36,8 +37,9 @@ struct MangaOCRComparisonView: View {
         (try? MangaPaddleOCRSettings.recognitionURL(for: paddleServiceURL)) == nil
     }
 
-    private var selectedOutput: MangaOCRProviderOutput? {
-        runs.first(where: { $0.id == selectedRunID })?.output
+    private var selectedPage: MangaOCRPageResult? {
+        runs.first(where: { $0.id == selectedRunID })?.output?.page
+            ?? partials.first(where: { $0.id == selectedRunID })?.page
     }
 
     var body: some View {
@@ -102,7 +104,7 @@ struct MangaOCRComparisonView: View {
                 Text("PaddleOCR sends the selected image or window region to the configured server. Remote servers receive screenshots.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Text("Prepare the local OCR models and your PaddleOCR server before comparison.")
+            Text("Recognized blocks appear as they finish. PaddleOCR requires the local text detector and sends each detected region to your configured server. Apple Vision may recognize the whole page if its detector is unavailable.")
                 .font(.caption).foregroundStyle(.secondary)
             Text("Stopping a comparison discards its results; inference already running may continue.")
                 .font(.caption).foregroundStyle(.secondary)
@@ -112,11 +114,17 @@ struct MangaOCRComparisonView: View {
                 preview.frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 20) {
-                        if runs.isEmpty {
+                        if runs.isEmpty && partials.isEmpty {
                             Text("Choose an image and compare the selected OCR providers.")
                                 .foregroundStyle(.secondary)
                         }
-                        ForEach(runs) { run in resultCard(run) }
+                        ForEach(MangaOCRProviderID.allCases, id: \.self) { provider in
+                            if let run = runs.first(where: { $0.providerID == provider }) {
+                                resultCard(run)
+                            } else if let partial = partials.first(where: { $0.providerID == provider }) {
+                                partialCard(partial)
+                            }
+                        }
                     }
                     .padding(12)
                 }
@@ -140,7 +148,7 @@ struct MangaOCRComparisonView: View {
                 let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
                 ZStack(alignment: .topLeading) {
                     Image(nsImage: image).resizable().frame(width: size.width, height: size.height)
-                    if let page = selectedOutput?.page {
+                    if let page = selectedPage {
                         let sx = size.width / page.imageSize.width
                         let sy = size.height / page.imageSize.height
                         Path { path in
@@ -185,6 +193,34 @@ struct MangaOCRComparisonView: View {
                 }
             } else if let error = run.error {
                 Text(error).foregroundStyle(.red).textSelection(.enabled)
+                if let partial = partials.first(where: { $0.id == run.id }) {
+                    Text("Incomplete Recognition").font(.caption).foregroundStyle(.orange)
+                    partialText(partial)
+                }
+            }
+        }
+    }
+
+    private func partialCard(_ partial: MangaOCRComparisonProgress) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Button(partial.providerID.title) { selectedRunID = partial.id }.font(.headline)
+                Spacer()
+                Text("\(partial.elapsedSeconds, format: .number.precision(.fractionLength(2))) s")
+            }
+            Text("Recognition in Progress").font(.caption).foregroundStyle(.secondary)
+            partialText(partial)
+        }
+    }
+
+    private func partialText(_ partial: MangaOCRComparisonProgress) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Recognized Blocks: \(partial.completed) / \(partial.total)").font(.caption)
+            ForEach(Array(partial.page.blocks.enumerated()), id: \.offset) { index, block in
+                HStack(alignment: .top) {
+                    Text("\(index + 1).").foregroundStyle(.secondary)
+                    Text(block.text).textSelection(.enabled)
+                }
             }
         }
     }
@@ -209,6 +245,7 @@ struct MangaOCRComparisonView: View {
             image = NSImage(cgImage: cgImage, size: CGSize(width: cgImage.width, height: cgImage.height))
             filename = url.lastPathComponent
             runs = []
+            partials = []
             report = nil
             selectedRunID = nil
             error = nil
@@ -230,6 +267,7 @@ struct MangaOCRComparisonView: View {
     private func clearResults() {
         generation = UUID()
         runs = []
+        partials = []
         report = nil
         selectedRunID = nil
         error = nil
@@ -241,6 +279,7 @@ struct MangaOCRComparisonView: View {
         generation = token
         activeTaskID = token
         runs = []
+        partials = []
         report = nil
         selectedRunID = nil
         error = nil
@@ -252,14 +291,27 @@ struct MangaOCRComparisonView: View {
             let scoped = directory?.startAccessingSecurityScopedResource() ?? false
             defer { if scoped { directory?.stopAccessingSecurityScopedResource() } }
             do {
-                let result = try await runner.run(data: data, providers: selectedProviders,
-                                                  language: selectedLanguage, rightToLeft: selectedDirection, modelDirectory: directory) { run in
-                    await MainActor.run {
-                        guard generation == token else { return }
-                        runs.append(run)
-                        if selectedRunID == nil, run.output != nil { selectedRunID = run.id }
-                    }
-                }
+                let result = try await runner.run(
+                    data: data, providers: selectedProviders, language: selectedLanguage,
+                    rightToLeft: selectedDirection, modelDirectory: directory,
+                    onProgress: { partial in
+                        try Task.checkCancellation()
+                        try await MainActor.run {
+                            guard generation == token else { throw CancellationError() }
+                            if let index = partials.firstIndex(where: { $0.id == partial.id }) {
+                                partials[index] = partial
+                            } else { partials.append(partial) }
+                            if selectedRunID == nil { selectedRunID = partial.id }
+                        }
+                        try Task.checkCancellation()
+                    }, onResult: { run in
+                        await MainActor.run {
+                            guard generation == token else { return }
+                            runs.append(run)
+                            if run.output != nil { partials.removeAll(where: { $0.id == run.id }) }
+                            if selectedRunID == nil, run.output != nil { selectedRunID = run.id }
+                        }
+                    })
                 if generation == token, !Task.isCancelled { report = result }
             } catch is CancellationError {
                 // Stopping discards results without promising to terminate backend inference.
@@ -277,6 +329,7 @@ struct MangaOCRComparisonView: View {
         generation = UUID()
         task?.cancel()
         runs = []
+        partials = []
         report = nil
         selectedRunID = nil
     }

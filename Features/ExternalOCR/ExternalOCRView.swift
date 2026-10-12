@@ -63,7 +63,7 @@ struct ExternalOCRView: View {
                         Text("Enter a valid HTTP or HTTPS PaddleOCR server address without credentials, a path, query, or fragment.")
                             .font(.caption).foregroundStyle(.red)
                     }
-                    Text("PaddleOCR sends the selected image or window region to the configured server. Remote servers receive screenshots.")
+                    Text("PaddleOCR requires the local text detector. Detected text regions are sent one at a time to your configured server; remote servers receive screenshots.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Toggle("Automatically Recognize Page Turns", isOn: $session.autoFollowEnabled)

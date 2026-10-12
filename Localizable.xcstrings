@@ -1,6 +1,102 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Recognized text regions: %lld / %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognized text regions: %lld / %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已识别文字区域：%lld / %lld"
+          }
+        }
+      }
+    },
+    "Incomplete Recognition": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incomplete Recognition"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "识别未完成"
+          }
+        }
+      }
+    },
+    "Recognition in Progress": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognition in Progress"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在识别"
+          }
+        }
+      }
+    },
+    "Recognized Blocks: %lld / %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognized Blocks: %lld / %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已识别文字块：%lld / %lld"
+          }
+        }
+      }
+    },
+    "Recognized blocks appear as they finish. PaddleOCR requires the local text detector and sends each detected region to your configured server. Apple Vision may recognize the whole page if its detector is unavailable.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognized blocks appear as they finish. PaddleOCR requires the local text detector and sends each detected region to your configured server. Apple Vision may recognize the whole page if its detector is unavailable."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字块完成识别后会立即显示。PaddleOCR 需要本地文字检测模型，并逐框发送到指定服务器。Apple Vision 的检测模型不可用时可能采用整页识别。"
+          }
+        }
+      }
+    },
+    "PaddleOCR requires the local text detector. Detected text regions are sent one at a time to your configured server; remote servers receive screenshots.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PaddleOCR requires the local text detector. Detected text regions are sent one at a time to your configured server; remote servers receive screenshots."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PaddleOCR 需要本地文字检测模型。检测到的文字区域会逐框发送到指定服务器，远程服务器会接收到截图。"
+          }
+        }
+      }
+    },
     "Automatic following is ready. Bring the selected window to the front to begin.": {
       "localizations": {
         "en": {

@@ -84,11 +84,27 @@ actor MangaLocalOCREngine {
     func recognize(
         _ image: CGImage,
         model: MangaLocalOCRModel = .mangaCTC,
-        rightToLeft: Bool = true
+        rightToLeft: Bool = true,
+        onProgress: @escaping @Sendable (MangaOCRPageResult, Int, Int) async throws -> Void = { _, _, _ in }
     ) async throws -> MangaOCRPageResult {
         let components = try await load(model)
         guard let page = MangaOCRBitmap(image: image) else { throw MangaOCREngineError.imageUnavailable }
-        return try Self.recognize(page: page, components: components, rightToLeft: rightToLeft)
+        try Task.checkCancellation()
+        let regions = try components.detector.detect(page)
+        let order = MangaOCRReadingOrder.order(regions.map(\.rect), rightToLeft: rightToLeft)
+        let size = CGSize(width: page.width, height: page.height)
+        var blocks: [MangaOCRBlock] = []
+        try await onProgress(.init(imageSize: size, blocks: []), 0, order.count)
+        for (processed, index) in order.enumerated() {
+            try Task.checkCancellation()
+            if let block = try Self.recognizeBlock(page: page, region: regions[index], components: components) {
+                blocks.append(block)
+            }
+            try Task.checkCancellation()
+            try await onProgress(.init(imageSize: size, blocks: Self.suppressContainedBlocks(blocks)), processed + 1, order.count)
+        }
+        try Task.checkCancellation()
+        return .init(imageSize: size, blocks: Self.suppressContainedBlocks(blocks))
     }
 
     /// Detector-only pass, reused by the Vision engine to guide its crops.
@@ -188,23 +204,30 @@ actor MangaLocalOCREngine {
         var blocks: [MangaOCRBlock] = []
         for index in order {
             try Task.checkCancellation()
-            let region = regions[index]
-            let recognition = try recognizeRouted(page: page, box: region.rect, components: components)
-            guard !recognition.text.isEmpty else { continue }
-            // Line geometry is only used when it reassembles the exact text.
-            let lines = recognition.lines
-            let hasLayout = lines.map { !$0.isEmpty && $0.joined() == recognition.text } ?? false
-            blocks.append(MangaOCRBlock(
-                box: region.rect,
-                isVertical: recognition.isVertical,
-                text: recognition.text,
-                lineBoxes: hasLayout ? recognition.lineBoxes : nil,
-                lineTexts: hasLayout ? lines : nil,
-                score: region.score,
-                insideBubble: region.insideBubble
-            ))
+            if let block = try recognizeBlock(page: page, region: regions[index], components: components) {
+                blocks.append(block)
+            }
         }
         return MangaOCRPageResult(imageSize: CGSize(width: page.width, height: page.height), blocks: suppressContainedBlocks(blocks))
+    }
+
+    nonisolated private static func recognizeBlock(
+        page: MangaOCRBitmap, region: MangaDetectedTextRegion, components: Components
+    ) throws -> MangaOCRBlock? {
+        let recognition = try recognizeRouted(page: page, box: region.rect, components: components)
+        guard !recognition.text.isEmpty else { return nil }
+        // Line geometry is only used when it reassembles the exact text.
+        let lines = recognition.lines
+        let hasLayout = lines.map { !$0.isEmpty && $0.joined() == recognition.text } ?? false
+        return MangaOCRBlock(
+            box: region.rect,
+            isVertical: recognition.isVertical,
+            text: recognition.text,
+            lineBoxes: hasLayout ? recognition.lineBoxes : nil,
+            lineTexts: hasLayout ? lines : nil,
+            score: region.score,
+            insideBubble: region.insideBubble
+        )
     }
 
     // MARK: - Routing

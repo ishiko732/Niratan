@@ -55,10 +55,15 @@ nonisolated struct MangaPaddleOCRProvider: MangaOCRProvider {
     let id = MangaOCRProviderID.paddleVL
     private let session: URLSession
     private let serviceURL: String
+    private let store: MangaOCRModelStore
+    private let localEngine: MangaLocalOCREngine
     static let maximumResponseBytes = 4 * 1024 * 1024
 
-    init(serviceURL: String = MangaPaddleOCRSettings.serviceURL(), session: URLSession? = nil) {
+    init(serviceURL: String = MangaPaddleOCRSettings.serviceURL(), session: URLSession? = nil,
+         store: MangaOCRModelStore = .shared, localEngine: MangaLocalOCREngine = .shared) {
         self.serviceURL = serviceURL
+        self.store = store
+        self.localEngine = localEngine
         if let session { self.session = session; return }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 300
@@ -97,6 +102,89 @@ nonisolated struct MangaPaddleOCRProvider: MangaOCRProvider {
             if error.code == .timedOut { throw MangaPaddleOCRError.timedOut }
             throw MangaPaddleOCRError.unavailable
         }
+    }
+
+    func recognize(_ image: CGImage, language: MangaOCRLanguage, rightToLeft: Bool,
+                   onProgress: @escaping @Sendable (MangaOCRPageResult, Int, Int) async throws -> Void) async throws -> MangaOCRProviderOutput {
+        _ = try MangaPaddleOCRSettings.recognitionURL(for: serviceURL)
+        let regions = try await localEngine.detectTextRegions(image)
+        return try await Self.recognizeDetected(image, regions: regions,
+            detectorSignature: store.fingerprint(for: .textDetector), rightToLeft: rightToLeft,
+            recognizeCrop: { crop in try await recognize(crop, language: language, rightToLeft: rightToLeft) },
+            onProgress: onProgress)
+    }
+
+    static func recognizeDetected(_ image: CGImage, regions: [MangaDetectedTextRegion],
+        detectorSignature: String, rightToLeft: Bool,
+        recognizeCrop: @Sendable (CGImage) async throws -> MangaOCRProviderOutput,
+        onProgress: @Sendable (MangaOCRPageResult, Int, Int) async throws -> Void) async throws -> MangaOCRProviderOutput {
+        try Task.checkCancellation()
+        guard regions.count <= 128 else { throw MangaPaddleOCRError.invalidResponse }
+        let size = CGSize(width: image.width, height: image.height)
+        var page = MangaOCRPageResult(imageSize: size, blocks: [])
+        let boxes = try regions.map { region in
+            let rect = region.rect
+            guard [rect.minX, rect.minY, rect.maxX, rect.maxY, rect.width, rect.height].allSatisfy(\.isFinite),
+                  rect.width > 0, rect.height > 0 else { throw MangaPaddleOCRError.invalidResponse }
+            let box = rect.ocrClamped(width: size.width, height: size.height).integral
+            guard box.width >= 2, box.height >= 2 else { throw MangaPaddleOCRError.invalidResponse }
+            return box
+        }
+        let order = MangaOCRReadingOrder.order(boxes, rightToLeft: rightToLeft)
+        var remote: MangaOCRProviderMetadata?
+        try await onProgress(page, 0, order.count)
+        for (completed, index) in order.enumerated() {
+            try Task.checkCancellation()
+            let box = boxes[index]
+            let padding = max(4, min(box.width, box.height) * 0.08)
+            let padded = box.insetBy(dx: -padding, dy: -padding)
+                .ocrClamped(width: size.width, height: size.height).integral
+            guard let crop = image.cropping(to: padded) else { throw MangaOCREngineError.imageUnavailable }
+            let result = try await recognizeCrop(crop)
+            try Task.checkCancellation()
+            guard result.page.imageSize == CGSize(width: crop.width, height: crop.height) else {
+                throw MangaPaddleOCRError.invalidResponse
+            }
+            if let remote, remote.signature != result.metadata.signature || remote.device != result.metadata.device {
+                throw MangaPaddleOCRError.invalidResponse
+            }
+            remote = result.metadata
+            if let block = mergedBlock(result.page.blocks, region: regions[index], box: box,
+                                       offset: padded.origin, rightToLeft: rightToLeft) {
+                page.blocks.append(block)
+            }
+            try await onProgress(page, completed + 1, order.count)
+        }
+        try Task.checkCancellation()
+        return MangaOCRProviderOutput(page: page, metadata: MangaOCRProviderMetadata(
+            signature: "paddle-detector-crops-v1-\(detectorSignature)-\(remote?.signature ?? "not-run")",
+            pipeline: "RT-DETR + PaddleOCR-VL-1.6 detector-crops; each crop uses an independent input pixel budget",
+            device: remote?.device ?? "Remote inference not run", fallback: nil,
+            inputTransform: remote?.inputTransform, processedSize: nil,
+            maxPixels: remote?.maxPixels, attention: remote?.attention))
+    }
+
+    private static func mergedBlock(_ blocks: [MangaOCRBlock], region: MangaDetectedTextRegion,
+                                    box: CGRect, offset: CGPoint, rightToLeft: Bool) -> MangaOCRBlock? {
+        let lines = blocks.flatMap { block -> [(CGRect, String)] in
+            if let boxes = block.lineBoxes, let texts = block.lineTexts, boxes.count == texts.count, !boxes.isEmpty {
+                return zip(boxes, texts).map { ($0.offsetBy(dx: offset.x, dy: offset.y), $1) }
+            }
+            return [(block.box.offsetBy(dx: offset.x, dy: offset.y), block.text)]
+        }
+        guard !lines.isEmpty else { return nil }
+        let vertical = MangaOCRLineLayout.voteOrientation(lines.map { $0.0 })
+            ?? MangaLocalOCREngine.isVerticalBlock(box)
+        let kept = MangaOCRLineLayout.nonRubyIndices(lines.map { $0.0 }, vertical: vertical)
+        let order = MangaOCRReadingOrder.order(kept.map { lines[$0].0 }, rightToLeft: vertical && rightToLeft)
+        let ordered = order.map { lines[kept[$0]] }
+        let text = ordered.map { $0.1 }.joined()
+        guard !text.isEmpty else { return nil }
+        // Keep a complete detector region as the mining sentence, even when spotting returns separate lines.
+        let bounds = ordered.reduce(box) { $0.union($1.0) }
+        return MangaOCRBlock(box: bounds, isVertical: vertical, text: text,
+            lineBoxes: ordered.map { $0.0 }, lineTexts: ordered.map { $0.1 },
+            score: region.score, insideBubble: region.insideBubble)
     }
 
     static func decode(_ data: Data, imageSize: CGSize, rightToLeft: Bool = true) throws -> MangaOCRProviderOutput {
