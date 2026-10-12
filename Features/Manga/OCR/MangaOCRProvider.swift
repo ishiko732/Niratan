@@ -55,13 +55,14 @@ extension MangaOCRProvider {
 
 nonisolated enum MangaOCRProviders {
     static func provider(_ id: MangaOCRProviderID, modelDirectory: URL? = nil) -> any MangaOCRProvider {
+        if id == .paddleVL { return MangaPaddleOCRProvider() }
         let store = modelDirectory.map { MangaOCRModelStore(directory: $0) } ?? .shared
         let engine = modelDirectory == nil ? MangaLocalOCREngine.shared : MangaLocalOCREngine(store: store)
         return switch id {
         case .mangaOCR: MangaLocalOCRProvider(model: .mangaOCR, engine: engine)
         case .mangaCTC: MangaLocalOCRProvider(model: .mangaCTC, engine: engine)
         case .appleVision: MangaAppleVisionProvider(store: store, localEngine: engine)
-        case .paddleVL: MangaPaddleOCRProvider(store: store, localEngine: engine)
+        case .paddleVL: MangaPaddleOCRProvider()
         }
     }
 }

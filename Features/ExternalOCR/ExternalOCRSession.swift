@@ -9,8 +9,13 @@ final class ExternalOCRSession {
     var selectedWindowID: CGWindowID? {
         didSet { if oldValue != selectedWindowID { stop(); recognitionRegion = nil; regionWindowSize = nil; regionPreview = nil; refreshShortcut() } }
     }
-    var autoFollowEnabled = false {
-        didSet { if oldValue != autoFollowEnabled { stop() } }
+    var autoFollowEnabled = UserDefaults.standard.bool(forKey: "externalOCRAutoFollow") {
+        didSet {
+            if oldValue != autoFollowEnabled {
+                UserDefaults.standard.set(autoFollowEnabled, forKey: "externalOCRAutoFollow")
+                stop()
+            }
+        }
     }
     private(set) var followActive = false
     var providerID: MangaOCRProviderID = .appleVision {
@@ -97,6 +102,7 @@ final class ExternalOCRSession {
         overlayVisible = false
         overlaySuspended = false
         status = ""
+        error = nil
     }
 
     func endSession() {
@@ -533,6 +539,17 @@ final class ExternalOCRSession {
                     self.followActive = true
                     let fingerprint = try await self.thumbnail(state)
                     guard self.generation == state.token, self.autoFollowEnabled else { return }
+                    if let cached = self.currentValidation,
+                       fingerprint.looksLikeBottomOverlay(comparedTo: cached.baseline, region: state.region) {
+                        self.followRunner.invalidate()
+                        self.followStability.reset()
+                        self.lookupGeneration = UUID()
+                        self.overlay.suspend()
+                        self.overlayVisible = false
+                        self.overlaySuspended = true
+                        self.status = String(localized: "Window controls changed. The text layer will return when the obstruction clears.")
+                        continue
+                    }
                     if self.followStability.observe(fingerprint, at: ProcessInfo.processInfo.systemUptime) {
                         self.followRunner.invalidate()
                         self.lookupGeneration = UUID()

@@ -48,11 +48,13 @@ struct ExternalOCRView: View {
                     }
                 }
                 .disabled(session.isBusy)
-                HStack {
-                    Button("Local Model Folder…") { chooseModels() }
-                        .disabled(session.isBusy)
-                    Text(verbatim: session.modelDirectory?.path ?? MangaOCRModelStore.shared.directory.path)
-                        .font(.caption).lineLimit(2).textSelection(.enabled)
+                if session.providerID != .paddleVL {
+                    HStack {
+                        Button("Local Model Folder…") { chooseModels() }
+                            .disabled(session.isBusy)
+                        Text(verbatim: session.modelDirectory?.path ?? MangaOCRModelStore.shared.directory.path)
+                            .font(.caption).lineLimit(2).textSelection(.enabled)
+                    }
                 }
                 Text("Uses the active Profile’s language and dictionaries.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -63,12 +65,12 @@ struct ExternalOCRView: View {
                         Text("Enter a valid HTTP or HTTPS PaddleOCR server address without credentials, a path, query, or fragment.")
                             .font(.caption).foregroundStyle(.red)
                     }
-                    Text("PaddleOCR requires the local text detector. Detected text regions are sent one at a time to your configured server; remote servers receive screenshots.")
+                    Text("PaddleOCR uses macOS Vision to locate text without downloading local OCR models. Detected text regions are sent one at a time to your configured server; remote servers receive screenshots.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Toggle("Automatically Recognize Page Turns", isOn: $session.autoFollowEnabled)
                     .disabled(session.isBusy)
-                Text("Automatic following recognizes each new page after the selected region becomes stable. With PaddleOCR, each stable page is sent to the configured server.")
+                Text("Automatic following recognizes each new page after the selected region becomes stable. With PaddleOCR, detected regions from each stable page are sent to the configured server.")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Button("Capture Window Text", systemImage: "text.viewfinder") { session.recognize() }

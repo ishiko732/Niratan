@@ -79,17 +79,19 @@ struct MangaOCRComparisonView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(imageData == nil || providers.isEmpty || task != nil || (providers.contains(.paddleVL) && invalidPaddleAddress))
             }
-            HStack {
-                Button("Local Model Directory…", systemImage: "folder") { chooseModelDirectory() }
-                    .disabled(task != nil)
-                Text(modelDirectory?.path ?? MangaOCRModelStore.shared.directory.path)
-                    .font(.caption).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                if modelDirectory != nil {
-                    Button("Use Default Directory") {
-                        modelDirectory = nil
-                        clearResults()
+            if providers.contains(where: { $0 != .paddleVL }) {
+                HStack {
+                    Button("Local Model Directory…", systemImage: "folder") { chooseModelDirectory() }
+                        .disabled(task != nil)
+                    Text(modelDirectory?.path ?? MangaOCRModelStore.shared.directory.path)
+                        .font(.caption).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                    if modelDirectory != nil {
+                        Button("Use Default Directory") {
+                            modelDirectory = nil
+                            clearResults()
+                        }
+                        .disabled(task != nil)
                     }
-                    .disabled(task != nil)
                 }
             }
             Text("MangaOCR and PP-OCRv6 CTC support Japanese here. Use Apple Vision or PaddleOCR-VL for English.")
@@ -101,10 +103,10 @@ struct MangaOCRComparisonView: View {
                     Text("Enter a valid HTTP or HTTPS PaddleOCR server address without credentials, a path, query, or fragment.")
                         .font(.caption).foregroundStyle(.red)
                 }
-                Text("PaddleOCR sends the selected image or window region to the configured server. Remote servers receive screenshots.")
+                Text("PaddleOCR uses macOS Vision to locate text without downloading local OCR models. Detected text regions are sent one at a time to your configured server; remote servers receive screenshots.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Text("Recognized blocks appear as they finish. PaddleOCR requires the local text detector and sends each detected region to your configured server. Apple Vision may recognize the whole page if its detector is unavailable.")
+            Text("Recognized blocks appear as they finish. Apple Vision may recognize the whole page if its optional detector is unavailable.")
                 .font(.caption).foregroundStyle(.secondary)
             Text("Stopping a comparison discards its results; inference already running may continue.")
                 .font(.caption).foregroundStyle(.secondary)

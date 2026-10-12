@@ -1,6 +1,134 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Window controls changed. The text layer will return when the obstruction clears.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Window controls changed. The text layer will return when the obstruction clears."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗口控件发生了变化，遮挡消失后文字层会恢复。"
+          }
+        }
+      }
+    },
+    "The PaddleOCR service returned an error (HTTP %lld).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The PaddleOCR service returned an error (HTTP %lld)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PaddleOCR 服务返回错误（HTTP %lld）。"
+          }
+        }
+      }
+    },
+    "PaddleOCR returned incomplete or invalid model output (HTTP %lld). Try a smaller region.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PaddleOCR returned incomplete or invalid model output (HTTP %lld). Try a smaller region."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PaddleOCR 返回了不完整或无效的模型结果（HTTP %lld），请尝试更小的文字区域。"
+          }
+        }
+      }
+    },
+    "PaddleOCR output exceeded the response limit (HTTP %lld). Try a smaller region.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PaddleOCR output exceeded the response limit (HTTP %lld). Try a smaller region."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PaddleOCR 输出超出响应大小限制（HTTP %lld），请尝试更小的文字区域。"
+          }
+        }
+      }
+    },
+    "PaddleOCR inference is unavailable (HTTP %lld). Check the model and server.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PaddleOCR inference is unavailable (HTTP %lld). Check the model and server."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PaddleOCR 推理不可用（HTTP %lld），请检查模型与服务器。"
+          }
+        }
+      }
+    },
+    "PaddleOCR uses macOS Vision to locate text without downloading local OCR models. Detected text regions are sent one at a time to your configured server; remote servers receive screenshots.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PaddleOCR uses macOS Vision to locate text without downloading local OCR models. Detected text regions are sent one at a time to your configured server; remote servers receive screenshots."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PaddleOCR 使用 macOS 自带 Vision 在本机定位文字，无需下载本地 OCR 模型。检测到的文字区域会逐框发送到指定服务器，远程服务器会接收到截图。"
+          }
+        }
+      }
+    },
+    "Automatic following recognizes each new page after the selected region becomes stable. With PaddleOCR, detected regions from each stable page are sent to the configured server.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic following recognizes each new page after the selected region becomes stable. With PaddleOCR, detected regions from each stable page are sent to the configured server."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动跟随会在所选区域稳定后识别新页面。使用 PaddleOCR 时，每个稳定页面中检测到的文字区域会发送到指定服务器。"
+          }
+        }
+      }
+    },
+    "Recognized blocks appear as they finish. Apple Vision may recognize the whole page if its optional detector is unavailable.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognized blocks appear as they finish. Apple Vision may recognize the whole page if its optional detector is unavailable."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字块完成识别后会立即显示。Apple Vision 的可选检测模型不可用时可能采用整页识别。"
+          }
+        }
+      }
+    },
     "Recognized text regions: %lld / %lld": {
       "localizations": {
         "en": {
