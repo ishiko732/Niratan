@@ -50,8 +50,8 @@ final class SelectionLookupCoordinator {
         guard let userConfig,
               userConfig.crossAppSelectionLookupEnabled else {
             hotKeyRegistrar.unregister()
+            if availability != .disabled { QuickLookupPanelController.shared.close() }
             availability = .disabled
-            QuickLookupPanelController.shared.close()
             return
         }
         guard selectionReader.isTrusted else {

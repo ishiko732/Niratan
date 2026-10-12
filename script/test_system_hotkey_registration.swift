@@ -12,6 +12,7 @@ private func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
 
 @main
 private enum SystemHotKeyRegistrationTests {
+    @MainActor
     static func main() throws {
         let legacy = Data(#"{"key":"d","modifiers":9}"#.utf8)
         let decodedLegacy = try JSONDecoder().decode(KeyboardShortcutBinding.self, from: legacy)
@@ -45,6 +46,21 @@ private enum SystemHotKeyRegistrationTests {
             binding: KeyboardShortcutBinding(key: "🙂", modifiers: EventModifiers.command.rawValue)
         )
         expect(unsupported == nil, "unsupported logical keys should not register an arbitrary hot key")
+
+        let lookupID = SystemHotKeyRouting.allocateIdentifier()
+        let captureID = SystemHotKeyRouting.allocateIdentifier()
+        expect(lookupID != captureID, "separate actions must get distinct Carbon hot key IDs")
+        let lookupEvent = EventHotKeyID(signature: SystemHotKeyRouting.signature, id: lookupID)
+        let captureEvent = EventHotKeyID(signature: SystemHotKeyRouting.signature, id: captureID)
+        var lookupCount = 0
+        var captureCount = 0
+        for event in [lookupEvent, captureEvent] {
+            if SystemHotKeyRouting.matches(event, ownerIdentifier: lookupID) { lookupCount += 1 }
+            if SystemHotKeyRouting.matches(event, ownerIdentifier: captureID) { captureCount += 1 }
+        }
+        expect(lookupCount == 1 && captureCount == 1, "each action must handle only its own event")
+        expect(!SystemHotKeyRouting.matches(EventHotKeyID(signature: 0, id: lookupID), ownerIdentifier: lookupID), "foreign application signatures must not dispatch")
+        expect(SystemHotKeyDescriptor(binding: KeyboardShortcutBinding(key: "o", modifiers: binding.modifiers))?.keyCode == UInt32(kVK_ANSI_O), "external OCR shortcut should infer physical O")
 
         print("System hot key registration tests passed")
     }

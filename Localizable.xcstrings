@@ -1,6 +1,742 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Text layer paused. Return to the same window to restore it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text layer paused. Return to the same window to restore it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字层已暂停。返回同一窗口即可恢复。"
+          }
+        }
+      }
+    },
+    "Switching away pauses the text layer. Returning to an unchanged window restores it without OCR. A changed page needs a new capture.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switching away pauses the text layer. Returning to an unchanged window restores it without OCR. A changed page needs a new capture."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换到其他窗口时会暂停文字层。返回内容未变的窗口可直接恢复，无需重新识别；页面变化后需重新捕获。"
+          }
+        }
+      }
+    },
+    "Window text verification timed out. The layer is hidden; capture again after inference finishes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Window text verification timed out. The layer is hidden; capture again after inference finishes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗口文字复核超时，文字层已隐藏；识别结束后可重新捕获。"
+          }
+        }
+      }
+    },
+    "Checking whether the window text changed…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking whether the window text changed…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在确认窗口文字是否变化…"
+          }
+        }
+      }
+    },
+    "Window text verification timed out. Capture again or choose a faster OCR provider.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Window text verification timed out. Capture again or choose a faster OCR provider."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗口文字复核超时，请重新捕获或选择更快的 OCR 引擎。"
+          }
+        }
+      }
+    },
+    "Choose OCR Region": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose OCR Region"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择 OCR 区域"
+          }
+        }
+      }
+    },
+    "Drag over the text area to exclude window controls.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag over the text area to exclude window controls."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖动框选文字区域，以排除窗口控件。"
+          }
+        }
+      }
+    },
+    "Use Entire Window": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Entire Window"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用整个窗口"
+          }
+        }
+      }
+    },
+    "Use Selected Region": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Selected Region"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用所选区域"
+          }
+        }
+      }
+    },
+    "Select Recognition Area…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select Recognition Area…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择识别区域…"
+          }
+        }
+      }
+    },
+    "Entire Window": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entire Window"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整个窗口"
+          }
+        }
+      }
+    },
+    "Selected Text Area": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected Text Area"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所选文字区域"
+          }
+        }
+      }
+    },
+    "Select a larger text area within the image.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select a larger text area within the image."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在图片内选择更大的文字区域。"
+          }
+        }
+      }
+    },
+    "No term dictionary is enabled for this Profile. Import or enable one in Dictionary settings.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No term dictionary is enabled for this Profile. Import or enable one in Dictionary settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前 Profile 未启用词条词典，请在“词典”设置中导入或启用词典。"
+          }
+        }
+      }
+    },
+    "Dictionaries are still loading. Try again shortly.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dictionaries are still loading. Try again shortly."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "词典仍在加载，请稍后重试。"
+          }
+        }
+      }
+    },
+    "Bring the selected window to the front, then use the capture shortcut.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bring the selected window to the front, then use the capture shortcut."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请将所选窗口切到前台，然后使用捕获快捷键。"
+          }
+        }
+      }
+    },
+    "The active Profile changed. Capture the window again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The active Profile changed. Capture the window again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前 Profile 已变化，请重新捕获窗口。"
+          }
+        }
+      }
+    },
+    "The window content changed during recognition. Wait for a stable page and capture again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The window content changed during recognition. Wait for a stable page and capture again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "识别期间窗口内容发生了变化，请等待页面稳定后重新捕获。"
+          }
+        }
+      }
+    },
+    "MangaOCR and Manga CTC support Japanese only.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MangaOCR and Manga CTC support Japanese only."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MangaOCR 和漫画 CTC 仅支持日语。"
+          }
+        }
+      }
+    },
+    "External Window OCR": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "External Window OCR"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外部窗口 OCR"
+          }
+        }
+      }
+    },
+    "Choose a window, capture its text, then select a word directly over that window. Nothing is added to your library.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a window, capture its text, then select a word directly over that window. Nothing is added to your library."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择一个窗口并捕获文字，随后可直接在该窗口上划词。此操作不会向书库添加内容。"
+          }
+        }
+      }
+    },
+    "Allow Screen Recording": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow Screen Recording"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许屏幕录制"
+          }
+        }
+      }
+    },
+    "Screen recording permission is required for the selected window. Accessibility permission is not needed for OCR selection.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen recording permission is required for the selected window. Accessibility permission is not needed for OCR selection."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "捕获所选窗口需要屏幕录制权限。OCR 划词不需要辅助功能权限。"
+          }
+        }
+      }
+    },
+    "Target Window": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Target Window"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目标窗口"
+          }
+        }
+      }
+    },
+    "Choose a Window": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a Window"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择窗口"
+          }
+        }
+      }
+    },
+    "Refresh Windows": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh Windows"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新窗口列表"
+          }
+        }
+      }
+    },
+    "OCR Provider": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OCR Provider"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OCR 引擎"
+          }
+        }
+      }
+    },
+    "Local Model Folder…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local Model Folder…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地模型文件夹…"
+          }
+        }
+      }
+    },
+    "Uses the active Profile’s language and dictionaries. PaddleOCR uses the local service at 127.0.0.1:19086.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uses the active Profile’s language and dictionaries. PaddleOCR uses the local service at 127.0.0.1:19086."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用当前 Profile 的语言与词典。PaddleOCR 使用本机 127.0.0.1:19086 服务。"
+          }
+        }
+      }
+    },
+    "Capture Window Text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture Window Text"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "捕获窗口文字"
+          }
+        }
+      }
+    },
+    "Hide Text Layer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide Text Layer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏文字层"
+          }
+        }
+      }
+    },
+    "Capture shortcut: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture shortcut: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "捕获快捷键：%@"
+          }
+        }
+      }
+    },
+    "The capture shortcut could not be registered. Change it in Keyboard Shortcuts settings.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The capture shortcut could not be registered. Change it in Keyboard Shortcuts settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法注册捕获快捷键，请在“键盘快捷键”设置中修改。"
+          }
+        }
+      }
+    },
+    "The text layer hides when the window changes. Capture again after turning a page. Stopping does not immediately end inference already running.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text layer hides when the window changes. Capture again after turning a page. Stopping does not immediately end inference already running."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗口发生变化时会隐藏文字层。翻页后请重新捕获。停止等待不会立即终止已开始的推理。"
+          }
+        }
+      }
+    },
+    "While the text layer is active, only the selected window is checked for changes. Screenshots stay in memory.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While the text layer is active, only the selected window is checked for changes. Screenshots stay in memory."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字层显示期间，仅检查所选窗口的变化。截图只保留在内存中。"
+          }
+        }
+      }
+    },
+    "The external OCR overlay contains too many text blocks.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The external OCR overlay contains too many text blocks."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外部 OCR 文字层包含过多文字块。"
+          }
+        }
+      }
+    },
+    "Capturing external window…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capturing external window…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在捕获外部窗口…"
+          }
+        }
+      }
+    },
+    "Recognizing external window…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognizing external window…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在识别外部窗口…"
+          }
+        }
+      }
+    },
+    "No text was detected in the selected window.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No text was detected in the selected window."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未在所选窗口中检测到文字。"
+          }
+        }
+      }
+    },
+    "Text is ready. Select text in the target window to look it up.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text is ready. Select text in the target window to look it up."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字已就绪，可在目标窗口上划词查词。"
+          }
+        }
+      }
+    },
+    "The window changed. Capture it again to refresh the text.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The window changed. Capture it again to refresh the text."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗口已变化，请重新捕获以刷新文字。"
+          }
+        }
+      }
+    },
+    "The window changed. Bring the selected window to the front and capture again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The window changed. Bring the selected window to the front and capture again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗口已变化，请将所选窗口切到前台后重新捕获。"
+          }
+        }
+      }
+    },
+    "Capture External Window Text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture External Window Text"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "捕获外部窗口文字"
+          }
+        }
+      }
+    },
+    "external_ocr_permission_required": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen recording permission is required. Grant permission and refresh the window list; restart the app if necessary."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要屏幕录制权限，请授权后刷新窗口列表，必要时重启应用。"
+          }
+        }
+      }
+    },
+    "external_ocr_window_unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The window closed, moved, or changed. Select it again and capture."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗口已关闭、移动或改变，请重新选择并捕获。"
+          }
+        }
+      }
+    },
+    "external_ocr_invalid_dimensions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The window dimensions exceed the supported range."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗口尺寸超出支持范围。"
+          }
+        }
+      }
+    },
     "Stop Waiting": {
       "localizations": {
         "en": {

@@ -40,6 +40,10 @@ private enum ShortcutRegistryTests {
             "Manga reader actions should be rebindable in their own Manga scope"
         )
 
+        let capture = registry.action(id: "global.captureExternalOCR")
+        expect(capture?.category == .global && capture?.scopes == [.global], "external OCR capture should use configurable global shortcuts")
+        expect(capture?.defaultBinding.key == "o" && capture?.defaultBinding.eventModifiers == [.control, .command], "external OCR capture should default to Control-Command-O")
+
         print("Shortcut registry tests passed")
     }
 }

@@ -95,6 +95,7 @@ final class QuickLookupPanelController {
     func present(
         text: String,
         sentence: String? = nil,
+        selectionUTF16Offset: Int? = nil,
         profileID: String,
         anchorRect: CGRect,
         userConfig: UserConfig
@@ -107,7 +108,7 @@ final class QuickLookupPanelController {
             sentence: sentence ?? text,
             rect: .zero,
             normalizedOffset: nil,
-            miningContext: sentence.map { MiningContextSelection.text($0, targetUTF16Location: nil) }
+            miningContext: sentence.map { MiningContextSelection.text($0, targetUTF16Location: selectionUTF16Offset) }
         )
         guard coordinator.present(
             selection: rootSelection,
@@ -115,8 +116,16 @@ final class QuickLookupPanelController {
             replacingExisting: true
         ) != nil,
               let popup = coordinator.popups.last else {
+            let message: String
+            if !LookupEngine.shared.hasTermDictionaries {
+                message = String(localized: "No term dictionary is enabled for this Profile. Import or enable one in Dictionary settings.")
+            } else if !LookupEngine.shared.isReadyForLookup {
+                message = String(localized: "Dictionaries are still loading. Try again shortly.")
+            } else {
+                message = String(localized: "No dictionary result found.")
+            }
             presentStatus(
-                String(localized: "No dictionary result found."),
+                message,
                 anchor: CGPoint(x: anchorRect.midX, y: anchorRect.midY)
             )
             return false
@@ -340,7 +349,12 @@ final class QuickLookupPanelController {
         }
     }
 
+    private var hasAttachedSheet: Bool {
+        panelEntries.values.contains { $0.panel.attachedSheet != nil }
+    }
+
     private func handleMouseDown(at point: CGPoint) {
+        guard !hasAttachedSheet else { return }
         if statusPanel?.frame.contains(point) == true {
             return
         }
@@ -361,7 +375,7 @@ final class QuickLookupPanelController {
             Task { @MainActor in
                 guard let self else { return }
                 if event.type == .keyDown, event.keyCode == 53 {
-                    self.dismissTopmostPanel()
+                    if !self.hasAttachedSheet { self.dismissTopmostPanel() }
                 } else if event.type != .keyDown {
                     self.handleMouseDown(at: NSEvent.mouseLocation)
                 }
@@ -372,6 +386,7 @@ final class QuickLookupPanelController {
         ) { [weak self] event in
             guard let self else { return event }
             if event.type == .keyDown, event.keyCode == 53 {
+                guard !hasAttachedSheet else { return event }
                 dismissTopmostPanel()
                 return nil
             }

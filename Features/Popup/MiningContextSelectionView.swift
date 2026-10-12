@@ -148,6 +148,7 @@ struct MiningContextSelectionView: View {
                 Spacer()
                 Button("Cancel", action: onCancel)
                     .buttonStyle(MiningContextGlassButtonStyle())
+                    .keyboardShortcut(.cancelAction)
                     .disabled(isSubmitting)
                 Button("Confirm Mining") {
                     submit()

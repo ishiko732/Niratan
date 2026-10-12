@@ -54,9 +54,23 @@ enum SystemHotKeyRegistrationStatus: Equatable {
 }
 
 @MainActor
+struct SystemHotKeyRouting {
+    static let signature: OSType = 0x48534C55 // HSLU
+    private static var nextIdentifier: UInt32 = 0
+
+    static func allocateIdentifier() -> UInt32 {
+        nextIdentifier += 1
+        return nextIdentifier
+    }
+
+    static func matches(_ eventID: EventHotKeyID, ownerIdentifier: UInt32) -> Bool {
+        eventID.signature == signature && eventID.id == ownerIdentifier
+    }
+}
+
+@MainActor
 final class SystemHotKeyRegistrar {
-    private static let signature: OSType = 0x48534C55 // HSLU
-    private static let identifier: UInt32 = 1
+    private let identifier = SystemHotKeyRouting.allocateIdentifier()
 
     private var hotKeyRef: EventHotKeyRef?
     private var eventHandlerRef: EventHandlerRef?
@@ -74,18 +88,17 @@ final class SystemHotKeyRegistrar {
             nil,
             &hotKeyID
         )
-        guard status == noErr,
-              hotKeyID.signature == SystemHotKeyRegistrar.signature,
-              hotKeyID.id == SystemHotKeyRegistrar.identifier else {
-            return OSStatus(eventNotHandledErr)
-        }
+        guard status == noErr else { return OSStatus(eventNotHandledErr) }
         let registrar = Unmanaged<SystemHotKeyRegistrar>.fromOpaque(userData).takeUnretainedValue()
-        DispatchQueue.main.async {
-            MainActor.assumeIsolated {
-                registrar.action?()
+        return MainActor.assumeIsolated {
+            guard SystemHotKeyRouting.matches(hotKeyID, ownerIdentifier: registrar.identifier) else {
+                return OSStatus(eventNotHandledErr)
             }
+            DispatchQueue.main.async { [weak registrar] in
+                registrar?.action?()
+            }
+            return noErr
         }
-        return noErr
     }
 
     func register(binding: KeyboardShortcutBinding, action: @escaping () -> Void) -> SystemHotKeyRegistrationStatus {
@@ -96,10 +109,11 @@ final class SystemHotKeyRegistrar {
         guard descriptor.modifiers != 0 else {
             return .unsupportedBinding
         }
-        installEventHandlerIfNeeded()
+        let handlerStatus = installEventHandlerIfNeeded()
+        guard handlerStatus == noErr else { return .failed(handlerStatus) }
 
         var reference: EventHotKeyRef?
-        let hotKeyID = EventHotKeyID(signature: Self.signature, id: Self.identifier)
+        let hotKeyID = EventHotKeyID(signature: SystemHotKeyRouting.signature, id: identifier)
         let status = RegisterEventHotKey(
             descriptor.keyCode,
             descriptor.modifiers,
@@ -109,7 +123,7 @@ final class SystemHotKeyRegistrar {
             &reference
         )
         guard status == noErr, let reference else {
-            self.action = nil
+            unregister()
             return status == OSStatus(eventHotKeyExistsErr) ? .conflict : .failed(status)
         }
         hotKeyRef = reference
@@ -122,16 +136,24 @@ final class SystemHotKeyRegistrar {
             UnregisterEventHotKey(hotKeyRef)
             self.hotKeyRef = nil
         }
+        if let eventHandlerRef {
+            RemoveEventHandler(eventHandlerRef)
+            self.eventHandlerRef = nil
+        }
         action = nil
     }
 
-    private func installEventHandlerIfNeeded() {
-        guard eventHandlerRef == nil else { return }
+    isolated deinit {
+        unregister()
+    }
+
+    private func installEventHandlerIfNeeded() -> OSStatus {
+        guard eventHandlerRef == nil else { return noErr }
         var eventType = EventTypeSpec(
             eventClass: OSType(kEventClassKeyboard),
             eventKind: UInt32(kEventHotKeyPressed)
         )
-        InstallEventHandler(
+        return InstallEventHandler(
             GetApplicationEventTarget(),
             eventHandler,
             1,

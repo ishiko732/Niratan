@@ -69,6 +69,10 @@ class LookupEngine {
     @ObservationIgnored var frequencySortOrder: LookupFrequencySortOrder = .auto
     @ObservationIgnored var frequencySortDictionary = ""
     
+    var hasTermDictionaries: Bool {
+        (requestedConfiguration ?? activeConfiguration)?.termPaths.isEmpty == false
+    }
+
     private init() {}
     
     func buildQuery(

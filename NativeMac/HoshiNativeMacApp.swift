@@ -26,6 +26,7 @@ struct HoshiNativeMacApp: App {
     @NSApplicationDelegateAdaptor(HoshiNativeMacAppDelegate.self) private var appDelegate
     @Environment(\.scenePhase) private var scenePhase
     @State private var userConfig = UserConfig()
+    @State private var externalOCRSession = ExternalOCRSession()
     @State private var selectionLookupCoordinator = SelectionLookupCoordinator()
     @State private var readerWindowCoordinator = ReaderWindowCoordinator()
     @State private var mangaWindowCoordinator = MangaWindowCoordinator()
@@ -54,6 +55,7 @@ struct HoshiNativeMacApp: App {
                 .onAppear {
                     ProfileSettingsStore.shared.bootstrap(userConfig: userConfig)
                     selectionLookupCoordinator.configure(userConfig: userConfig)
+                    externalOCRSession.configure(userConfig: userConfig)
                     XboxControllerManager.shared.configure(userConfig: userConfig)
                     NativeSystemAppearance.shared.start()
                     syncApplicationAppearance()
@@ -90,6 +92,9 @@ struct HoshiNativeMacApp: App {
                 .onChange(of: userConfig.enableLocalAudio) { _, _ in
                     LocalFileServer.shared.setAudioServer(enabled: userConfig.enableLocalAudio)
                 }
+                .onChange(of: userConfig.effectiveShortcutBinding(for: GlobalShortcutActions.captureExternalOCR)) { _, _ in
+                    externalOCRSession.refreshShortcut()
+                }
                 .onChange(of: userConfig.shortcutBinding(for: GlobalShortcutActions.lookupSelectedText)) { _, _ in
                     selectionLookupCoordinator.refresh()
                 }
@@ -105,6 +110,14 @@ struct HoshiNativeMacApp: App {
         }
         .defaultSize(width: 1100, height: 760)
 
+        Window("External Window OCR", id: "external-ocr") {
+            ExternalOCRView()
+                .environment(userConfig)
+                .environment(externalOCRSession)
+                .preferredColorScheme(preferredColorScheme)
+        }
+        .defaultSize(width: 700, height: 570)
+
         Settings {
             NativeSettingsWindowRoot()
                 .environment(userConfig)
@@ -113,6 +126,7 @@ struct HoshiNativeMacApp: App {
                 .onAppear {
                     ProfileSettingsStore.shared.bootstrap(userConfig: userConfig)
                     selectionLookupCoordinator.configure(userConfig: userConfig)
+                    externalOCRSession.configure(userConfig: userConfig)
                     NativeSystemAppearance.shared.start()
                     syncApplicationAppearance()
                 }

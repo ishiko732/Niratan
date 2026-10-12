@@ -82,7 +82,7 @@ nonisolated struct MangaOCRComparisonReport: Codable, Sendable {
 nonisolated enum MangaOCRComparisonError: LocalizedError {
     case japaneseOnly
     var errorDescription: String? {
-        String(localized: "MangaOCR and Manga CTC comparisons support Japanese only.")
+        String(localized: "MangaOCR and Manga CTC support Japanese only.")
     }
 }
 

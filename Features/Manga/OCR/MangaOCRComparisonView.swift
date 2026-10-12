@@ -8,6 +8,7 @@ struct MangaOCRComparisonCommands: Commands {
     var body: some Commands {
         CommandMenu("Tools") {
             Button("OCR Image Comparison") { openWindow(id: "ocr-comparison") }
+            Button("External Window OCR") { openWindow(id: "external-ocr") }
         }
     }
 }

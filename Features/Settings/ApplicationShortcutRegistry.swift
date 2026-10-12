@@ -25,7 +25,19 @@ enum GlobalShortcutActions {
         )
     )
 
-    static let all = [open, lookupSelectedText]
+    static let captureExternalOCR = ShortcutAction(
+        id: "global.captureExternalOCR",
+        titleKey: "Capture External Window Text",
+        category: .global,
+        scopes: [.global],
+        defaultBinding: KeyboardShortcutBinding(
+            key: "o",
+            modifiers: EventModifiers.command.rawValue | EventModifiers.control.rawValue,
+            keyCode: 31
+        )
+    )
+
+    static let all = [open, lookupSelectedText, captureExternalOCR]
 }
 
 extension ShortcutRegistry {

@@ -1,6 +1,6 @@
 # OCR Provider 同图比较
 
-当前实现是独立图片比较，不是外部窗口捕获／翻页跟随模式。原漫画阅读器的自动选择、Google Lens 授权和缓存保持原逻辑；本地识别通过统一 `MangaOCRProvider` 接口。
+本页介绍独立图片比较；外部窗口捕获和划词见 [外部窗口 OCR](EXTERNAL_WINDOW_OCR.md)。自动翻页识别尚未实现。原漫画阅读器的自动选择、Google Lens 授权和缓存保持原逻辑；本地识别通过统一 `MangaOCRProvider` 接口。
 
 ## App 使用
 
