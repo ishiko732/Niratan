@@ -1,0 +1,129 @@
+import CoreGraphics
+import Foundation
+
+nonisolated enum MangaPaddleOCRError: LocalizedError {
+    case invalidResponse, unavailable, serviceError, timedOut
+    var errorDescription: String? {
+        switch self {
+        case .invalidResponse: String(localized: "The PaddleOCR service returned an invalid response.")
+        case .unavailable: String(localized: "The PaddleOCR service is unavailable. Start the local service and try again.")
+        case .timedOut: String(localized: "The PaddleOCR request timed out. Try a smaller image or check the local service.")
+        case .serviceError: String(localized: "The PaddleOCR service returned an error.")
+        }
+    }
+}
+
+/// Reject redirects: a local service must never redirect screenshot uploads elsewhere.
+private final class MangaOCRNoRedirect: NSObject, URLSessionTaskDelegate, Sendable {
+    nonisolated func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+
+}
+
+nonisolated struct MangaPaddleOCRProvider: MangaOCRProvider {
+    let id = MangaOCRProviderID.paddleVL
+    private let session: URLSession
+    static let maximumResponseBytes = 4 * 1024 * 1024
+
+    init(session: URLSession? = nil) {
+        if let session { self.session = session; return }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 300
+        configuration.timeoutIntervalForResource = 300
+        configuration.httpShouldSetCookies = false
+        configuration.urlCache = nil
+        configuration.connectionProxyDictionary = [:]
+        self.session = URLSession(configuration: configuration, delegate: MangaOCRNoRedirect(), delegateQueue: nil)
+    }
+
+    func recognize(_ image: CGImage, language: MangaOCRLanguage, rightToLeft: Bool) async throws -> MangaOCRProviderOutput {
+        struct Request: Encodable { let image: String; let rightToLeft: Bool }
+        try Task.checkCancellation()
+        let png = try MangaOCRProviderImage.png(image)
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:19086/recognize")!)
+        request.timeoutInterval = 300
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(Request(image: png.base64EncodedString(), rightToLeft: rightToLeft))
+        do {
+            let (bytes, response) = try await session.bytes(for: request)
+            defer { bytes.task.cancel() }
+            guard let http = response as? HTTPURLResponse else { throw MangaPaddleOCRError.invalidResponse }
+            guard http.statusCode == 200 else { throw MangaPaddleOCRError.serviceError }
+            guard response.expectedContentLength <= Self.maximumResponseBytes else { throw MangaPaddleOCRError.invalidResponse }
+            var data = Data()
+            for try await byte in bytes {
+                guard data.count < Self.maximumResponseBytes else { throw MangaPaddleOCRError.invalidResponse }
+                data.append(byte)
+            }
+            try Task.checkCancellation()
+            return try Self.decode(data, imageSize: CGSize(width: image.width, height: image.height), rightToLeft: rightToLeft)
+        } catch let error as URLError {
+            if error.code == .cancelled || Task.isCancelled { throw CancellationError() }
+            if error.code == .timedOut { throw MangaPaddleOCRError.timedOut }
+            throw MangaPaddleOCRError.unavailable
+        }
+    }
+
+    static func decode(_ data: Data, imageSize: CGSize, rightToLeft: Bool = true) throws -> MangaOCRProviderOutput {
+        struct Response: Decodable {
+            struct Block: Decodable { let box: [Double]; let text: String; let isVertical: Bool }
+            struct Metadata: Decodable {
+                struct Size: Decodable { let width: Int; let height: Int }
+                let modelRevision: String
+                let device: String
+                let mode: String
+                let dtype: String?
+                let maxPixels: Int
+                let attention: String
+                let inputTransform: String
+                let processedSize: Size
+            }
+            let width: Int
+            let height: Int
+            let blocks: [Block]
+            let metadata: Metadata
+        }
+        guard data.count <= maximumResponseBytes,
+              let response = try? JSONDecoder().decode(Response.self, from: data),
+              response.width > 0, response.height > 0,
+              Double(response.width) == imageSize.width, Double(response.height) == imageSize.height,
+              response.blocks.count <= 4096,
+              response.metadata.mode == "spotting",
+              response.metadata.modelRevision.count == 40,
+              response.metadata.modelRevision.allSatisfy({ $0.isHexDigit }),
+              !response.metadata.device.isEmpty, response.metadata.device.utf8.count <= 128,
+              (response.metadata.dtype?.utf8.count ?? 0) <= 64,
+              response.metadata.maxPixels > 0, response.metadata.maxPixels <= 1_605_632,
+              response.metadata.processedSize.width > 0, response.metadata.processedSize.height > 0,
+              response.metadata.processedSize.width <= response.metadata.maxPixels / response.metadata.processedSize.height,
+              ["sdpa", "eager"].contains(response.metadata.attention),
+              !response.metadata.inputTransform.isEmpty, response.metadata.inputTransform.utf8.count <= 256
+        else { throw MangaPaddleOCRError.invalidResponse }
+        var textBytes = 0
+        let blocks = try response.blocks.map { block -> MangaOCRBlock in
+            textBytes += block.text.utf8.count
+            guard block.box.count == 4, block.box.allSatisfy(\.isFinite),
+                  block.box[0] >= 0, block.box[1] >= 0, block.box[2] > 0, block.box[3] > 0,
+                  block.box[0] + block.box[2] <= imageSize.width + 0.01,
+                  block.box[1] + block.box[3] <= imageSize.height + 0.01,
+                  !block.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  block.text.utf16.count <= 16_384, textBytes <= 1_048_576
+            else { throw MangaPaddleOCRError.invalidResponse }
+            return MangaOCRBlock(box: CGRect(x: block.box[0], y: block.box[1], width: block.box[2], height: block.box[3]),
+                                 isVertical: block.isVertical, text: block.text, insideBubble: false)
+        }
+        let order = MangaOCRReadingOrder.order(blocks.map(\.box), rightToLeft: rightToLeft)
+        return MangaOCRProviderOutput(page: MangaOCRPageResult(imageSize: imageSize, blocks: order.map { blocks[$0] }),
+            metadata: MangaOCRProviderMetadata(signature: "paddle-vl-1.6-spotting-v1-\(response.metadata.modelRevision)-\(response.metadata.inputTransform)-\(response.metadata.maxPixels)-\(response.metadata.attention)-\(response.metadata.dtype ?? "unspecified")",
+                pipeline: "PaddleOCR-VL-1.6 spotting + Niratan reading order (no PP-DocLayout); input \(response.metadata.processedSize.width)×\(response.metadata.processedSize.height), budget \(response.metadata.maxPixels) px",
+                device: response.metadata.device + (response.metadata.dtype.map { " (\($0))" } ?? ""), fallback: nil,
+                inputTransform: response.metadata.inputTransform,
+                processedSize: CGSize(width: response.metadata.processedSize.width, height: response.metadata.processedSize.height),
+                maxPixels: response.metadata.maxPixels, attention: response.metadata.attention))
+    }
+}

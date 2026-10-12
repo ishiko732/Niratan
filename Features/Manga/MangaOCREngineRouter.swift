@@ -46,12 +46,6 @@ nonisolated struct MangaOCREngineSelection: Equatable, Sendable {
 nonisolated enum MangaOCREngineRouter {
     static let googleLensConsentKey = "mangaGoogleOCRDisclosureAccepted"
 
-    private static let englishVisionEngine: MangaVisionOCREngine = {
-        var configuration = MangaVisionOCRConfiguration()
-        configuration.languages = ["en-US"]
-        return MangaVisionOCREngine(configuration: configuration)
-    }()
-
     static func hasGoogleLensConsent(in defaults: UserDefaults = .standard) -> Bool {
         defaults.bool(forKey: googleLensConsentKey)
     }
@@ -123,19 +117,16 @@ nonisolated enum MangaOCREngineRouter {
             try orientedImage(from: data)
         }.value
         try Task.checkCancellation()
+        let provider: any MangaOCRProvider
         switch engine {
         case .googleLens:
             preconditionFailure("Google Lens recognition belongs to MangaOCRService")
         case .appleVision:
-            let vision = language == .english ? englishVisionEngine : MangaVisionOCREngine.shared
-            return try await vision.recognize(image, rightToLeft: rightToLeft)
+            provider = MangaOCRProviders.provider(.appleVision)
         case .local(let model):
-            return try await MangaLocalOCREngine.shared.recognize(
-                image,
-                model: model,
-                rightToLeft: rightToLeft
-            )
+            provider = MangaOCRProviders.provider(model == .mangaOCR ? .mangaOCR : .mangaCTC)
         }
+        return try await provider.recognize(image, language: language, rightToLeft: rightToLeft).page
     }
 
     static func orientedImage(from data: Data) throws -> CGImage {

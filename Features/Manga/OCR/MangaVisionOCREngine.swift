@@ -52,10 +52,28 @@ actor MangaVisionOCREngine {
     }
 
     func recognize(_ image: CGImage, rightToLeft: Bool = true) async throws -> MangaOCRPageResult {
+        try await recognizeWithLayout(image, rightToLeft: rightToLeft).page
+    }
+
+    func recognizeWithLayout(_ image: CGImage, rightToLeft: Bool = true) async throws
+        -> (page: MangaOCRPageResult, usedDetector: Bool, fallback: String?) {
         let size = CGSize(width: image.width, height: image.height)
-        if configuration.layout == .detectorCrops,
-           let regions = try? await localEngine.detectTextRegions(image) {
-            return try await recognizeCrops(image, regions: regions, rightToLeft: rightToLeft)
+        var fallback: String?
+        if configuration.layout == .detectorCrops {
+            let regions: [MangaDetectedTextRegion]?
+            do {
+                regions = try await localEngine.detectTextRegions(image)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                try Task.checkCancellation()
+                regions = nil
+                fallback = "Comic detector unavailable or failed; whole-page Vision used."
+            }
+            if let regions {
+                let page = try await recognizeCrops(image, regions: regions, rightToLeft: rightToLeft)
+                return (page, true, nil)
+            }
         }
         var lines: [Line]
         if configuration.layout == .tiles {
@@ -84,7 +102,7 @@ actor MangaVisionOCREngine {
                 score: Double(line.confidence)
             )
         }
-        return MangaOCRPageResult(imageSize: size, blocks: blocks)
+        return (MangaOCRPageResult(imageSize: size, blocks: blocks), false, fallback)
     }
 
     private func recognizeCrops(

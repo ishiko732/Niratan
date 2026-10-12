@@ -1,6 +1,422 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Stop Waiting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Waiting"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止等待"
+          }
+        }
+      }
+    },
+    "Stopping a comparison discards its results; inference already running may continue.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopping a comparison discards its results; inference already running may continue."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止等待会丢弃本次结果；已开始的推理可能继续运行。"
+          }
+        }
+      }
+    },
+    "MangaOCR and Manga CTC comparisons support Japanese only.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MangaOCR and Manga CTC comparisons support Japanese only."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MangaOCR 和漫画 CTC 对比仅支持日语。"
+          }
+        }
+      }
+    },
+    "The PaddleOCR request timed out. Try a smaller image or check the local service.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The PaddleOCR request timed out. Try a smaller image or check the local service."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PaddleOCR 请求超时。请尝试较小的图片或检查本地服务。"
+          }
+        }
+      }
+    },
+    "Local Model Directory…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local Model Directory…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地模型目录…"
+          }
+        }
+      }
+    },
+    "Use Default Directory": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Default Directory"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用默认目录"
+          }
+        }
+      }
+    },
+    "MangaOCR and PP-OCRv6 CTC support Japanese here. Use Apple Vision or PaddleOCR-VL for English.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MangaOCR and PP-OCRv6 CTC support Japanese here. Use Apple Vision or PaddleOCR-VL for English."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此处 MangaOCR 和 PP-OCRv6 CTC 仅支持日语；识别英语请选择 Apple Vision 或 PaddleOCR-VL。"
+          }
+        }
+      }
+    },
+    "%@ s": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ s"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 秒"
+          }
+        }
+      }
+    },
+    "Tools": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tools"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工具"
+          }
+        }
+      }
+    },
+    "OCR Image Comparison": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OCR Image Comparison"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OCR 同图对比"
+          }
+        }
+      }
+    },
+    "Choose Image…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Image…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择图片…"
+          }
+        }
+      }
+    },
+    "Export Comparison…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export Comparison…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出对比结果…"
+          }
+        }
+      }
+    },
+    "Recognition Language": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognition Language"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "识别语言"
+          }
+        }
+      }
+    },
+    "Right-to-left Reading Order": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right-to-left Reading Order"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从右向左阅读"
+          }
+        }
+      }
+    },
+    "Compare Image": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare Image"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始同图对比"
+          }
+        }
+      }
+    },
+    "PaddleOCR-VL uses your local service at 127.0.0.1:19086. Models must be prepared before comparison.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PaddleOCR-VL uses your local service at 127.0.0.1:19086. Models must be prepared before comparison."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PaddleOCR-VL 使用本机 127.0.0.1:19086 服务。对比前请准备所需模型。"
+          }
+        }
+      }
+    },
+    "Choose an image and compare the selected OCR providers.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose an image and compare the selected OCR providers."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择一张图片，对比已选 OCR 引擎的识别结果。"
+          }
+        }
+      }
+    },
+    "No Comparison Image": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Comparison Image"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未选择对比图片"
+          }
+        }
+      }
+    },
+    "Detected Blocks: %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detected Blocks: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测文字块：%lld"
+          }
+        }
+      }
+    },
+    "MangaOCR": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MangaOCR"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MangaOCR"
+          }
+        }
+      }
+    },
+    "PP-OCRv6 CTC": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PP-OCRv6 CTC"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PP-OCRv6 CTC"
+          }
+        }
+      }
+    },
+    "PaddleOCR-VL-1.6": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PaddleOCR-VL-1.6"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PaddleOCR-VL-1.6"
+          }
+        }
+      }
+    },
+    "An OCR comparison is already running.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An OCR comparison is already running."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有 OCR 对比任务正在运行。"
+          }
+        }
+      }
+    },
+    "The PaddleOCR service returned an invalid response.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The PaddleOCR service returned an invalid response."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PaddleOCR 服务返回了无效响应。"
+          }
+        }
+      }
+    },
+    "The PaddleOCR service is unavailable. Start the local service and try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The PaddleOCR service is unavailable. Start the local service and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PaddleOCR 服务不可用，请启动本地服务后重试。"
+          }
+        }
+      }
+    },
+    "The PaddleOCR service returned an error.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The PaddleOCR service returned an error."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PaddleOCR 服务返回了错误。"
+          }
+        }
+      }
+    },
     "Google Drive sign-in is already in progress." : {
       "localizations": {
         "en": {

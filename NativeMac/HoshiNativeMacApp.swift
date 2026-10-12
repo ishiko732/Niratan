@@ -96,7 +96,14 @@ struct HoshiNativeMacApp: App {
         }
         .commands {
             VideoPlaybackCommands()
+            MangaOCRComparisonCommands()
         }
+
+        Window("OCR Image Comparison", id: "ocr-comparison") {
+            MangaOCRComparisonView()
+                .preferredColorScheme(preferredColorScheme)
+        }
+        .defaultSize(width: 1100, height: 760)
 
         Settings {
             NativeSettingsWindowRoot()
