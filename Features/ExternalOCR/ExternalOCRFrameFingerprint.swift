@@ -21,6 +21,14 @@ nonisolated struct ExternalOCRFrameFingerprint: Sendable {
         self.samples = samples
     }
 
+    /// Verify the actual OCR input against a fresh capture at the same resolution.
+    static func matches(input: CGImage, current: CGImage) throws -> Bool {
+        guard input.width == current.width, input.height == current.height else { return false }
+        let inputFingerprint = try Self(image: input)
+        let currentFingerprint = try Self(image: current)
+        return !inputFingerprint.differs(from: currentFingerprint)
+    }
+
     func differs(from other: Self) -> Bool {
         guard samples.count == other.samples.count else { return true }
         // Ignore tiny rasterization noise, but hide the layer on even a small content change.

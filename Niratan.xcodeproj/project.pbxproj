@@ -136,6 +136,8 @@
 				Manga/OCR/MangaOCRTypes.swift,
 				Manga/OCR/MangaOCRProvider.swift,
 				ExternalOCR/ExternalOCRSession.swift,
+				ExternalOCR/ExternalOCRFollowRunner.swift,
+				ExternalOCR/ExternalOCRFollowStability.swift,
 				ExternalOCR/ExternalOCRFrameFingerprint.swift,
 				ExternalOCR/ExternalOCRPageEquivalence.swift,
 				ExternalOCR/ExternalOCRView.swift,

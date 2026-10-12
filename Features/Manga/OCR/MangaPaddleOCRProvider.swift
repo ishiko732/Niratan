@@ -2,18 +2,45 @@ import CoreGraphics
 import Foundation
 
 nonisolated enum MangaPaddleOCRError: LocalizedError {
-    case invalidResponse, unavailable, serviceError, timedOut
+    case invalidServiceURL, invalidResponse, unavailable, serviceError, timedOut
     var errorDescription: String? {
         switch self {
+        case .invalidServiceURL: String(localized: "Enter a valid HTTP or HTTPS PaddleOCR server address without credentials, a path, query, or fragment.")
         case .invalidResponse: String(localized: "The PaddleOCR service returned an invalid response.")
-        case .unavailable: String(localized: "The PaddleOCR service is unavailable. Start the local service and try again.")
-        case .timedOut: String(localized: "The PaddleOCR request timed out. Try a smaller image or check the local service.")
+        case .unavailable: String(localized: "The PaddleOCR service is unavailable. Check the configured server and try again.")
+        case .timedOut: String(localized: "The PaddleOCR request timed out. Try a smaller image or check the configured server.")
         case .serviceError: String(localized: "The PaddleOCR service returned an error.")
         }
     }
 }
 
-/// Reject redirects: a local service must never redirect screenshot uploads elsewhere.
+nonisolated enum MangaPaddleOCRSettings {
+    static let defaultsKey = "paddleOCRServiceURL"
+    static let defaultServiceURL = "http://127.0.0.1:19086"
+
+    static func serviceURL(defaults: UserDefaults = .standard) -> String {
+        defaults.string(forKey: defaultsKey) ?? defaultServiceURL
+    }
+
+    static func recognitionURL(for address: String) throws -> URL {
+        let value = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty, !value.contains(where: { $0.isWhitespace || $0.isNewline }),
+              var components = URLComponents(string: value),
+              let scheme = components.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = components.host, !host.isEmpty,
+              components.user == nil, components.password == nil,
+              components.query == nil, components.fragment == nil,
+              components.path.isEmpty || components.path == "/",
+              components.port.map({ (1...65535).contains($0) }) ?? true
+        else { throw MangaPaddleOCRError.invalidServiceURL }
+        components.scheme = scheme
+        components.path = "/recognize"
+        guard let url = components.url else { throw MangaPaddleOCRError.invalidServiceURL }
+        return url
+    }
+}
+
+/// Screenshot uploads must never follow redirects to another destination.
 private final class MangaOCRNoRedirect: NSObject, URLSessionTaskDelegate, Sendable {
     nonisolated func urlSession(_ session: URLSession, task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse,
@@ -27,9 +54,11 @@ private final class MangaOCRNoRedirect: NSObject, URLSessionTaskDelegate, Sendab
 nonisolated struct MangaPaddleOCRProvider: MangaOCRProvider {
     let id = MangaOCRProviderID.paddleVL
     private let session: URLSession
+    private let serviceURL: String
     static let maximumResponseBytes = 4 * 1024 * 1024
 
-    init(session: URLSession? = nil) {
+    init(serviceURL: String = MangaPaddleOCRSettings.serviceURL(), session: URLSession? = nil) {
+        self.serviceURL = serviceURL
         if let session { self.session = session; return }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 300
@@ -43,8 +72,9 @@ nonisolated struct MangaPaddleOCRProvider: MangaOCRProvider {
     func recognize(_ image: CGImage, language: MangaOCRLanguage, rightToLeft: Bool) async throws -> MangaOCRProviderOutput {
         struct Request: Encodable { let image: String; let rightToLeft: Bool }
         try Task.checkCancellation()
+        let endpoint = try MangaPaddleOCRSettings.recognitionURL(for: serviceURL)
         let png = try MangaOCRProviderImage.png(image)
-        var request = URLRequest(url: URL(string: "http://127.0.0.1:19086/recognize")!)
+        var request = URLRequest(url: endpoint)
         request.timeoutInterval = 300
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")

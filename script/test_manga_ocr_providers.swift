@@ -39,6 +39,25 @@ private struct StubProvider: MangaOCRProvider {
                 "processedSize": ["width": processedWidth, "height": processedHeight]]])
     }
     static func main() async throws {
+        let defaults = UserDefaults(suiteName: "Niratan.PaddleEndpointTests.\(UUID().uuidString)")!
+        defer { defaults.removeObject(forKey: MangaPaddleOCRSettings.defaultsKey) }
+        check(MangaPaddleOCRSettings.serviceURL(defaults: defaults) == MangaPaddleOCRSettings.defaultServiceURL)
+        defaults.set("http://192.168.1.20:19086", forKey: MangaPaddleOCRSettings.defaultsKey)
+        check(MangaPaddleOCRSettings.serviceURL(defaults: defaults) == "http://192.168.1.20:19086")
+        for (address, expected) in [
+            ("http://127.0.0.1:19086", "http://127.0.0.1:19086/recognize"),
+            (" http://192.168.1.20:19086/ ", "http://192.168.1.20:19086/recognize"),
+            ("https://itx.example.com", "https://itx.example.com/recognize"),
+            ("http://ishiko-itx.local:19086", "http://ishiko-itx.local:19086/recognize"),
+            ("http://[fd00::1]:19086", "http://[fd00::1]:19086/recognize")
+        ] {
+            check(try MangaPaddleOCRSettings.recognitionURL(for: address).absoluteString == expected)
+        }
+        for address in ["", "itx:19086", "ftp://itx", "http:///", "http://user:pass@itx", "http://user@itx",
+                        "http://itx/recognize", "http://itx/?token=secret", "http://itx/#fragment",
+                        "http://itx:0", "http://itx:65536", "http://bad host", "http://itx/../"] {
+            expectThrows { _ = try MangaPaddleOCRSettings.recognitionURL(for: address) }
+        }
         let size = CGSize(width: 20, height: 20)
         let output = try MangaPaddleOCRProvider.decode(response(), imageSize: size)
         precondition(output.page.blocks.first?.text == "日本語")
@@ -75,6 +94,11 @@ private struct StubProvider: MangaOCRProvider {
         context.setFillColor(CGColor(gray: 1, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: 20, height: 12))
         context.setFillColor(CGColor(gray: 0, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: 8, height: 4))
         let image = context.makeImage()!
+        do {
+            _ = try await MangaPaddleOCRProvider(serviceURL: "invalid").recognize(image, language: .japanese, rightToLeft: true)
+            fatalError("Invalid endpoint must fail before networking")
+        } catch MangaPaddleOCRError.invalidServiceURL { }
+
         let png = try MangaOCRProviderImage.png(image)
         let normalized = try MangaOCRProviderImage.decode(png)
         let roundTrip = try MangaOCRProviderImage.decode(MangaOCRProviderImage.png(normalized))

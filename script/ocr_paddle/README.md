@@ -14,6 +14,18 @@ HF_HOME=/Volumes/code/.niratan-ocr/paddle-vl-1.6/hf /Volumes/code/.niratan-ocr/p
 
 默认监听 `127.0.0.1:19086`。`--device auto` 在 PyTorch 判断 MPS 可用时使用 MPS，否则 CPU；`--device mps` 不可用时明确失败，不静默回退。第一次 POST 加载模型，后续复用；退出服务释放模型内存。模型加载只读本地缓存，推理期间不会下载权重。当前采用 SDPA attention、409600 像素上限，取消官方示例的2倍放大，以控制16 GiB Mac内存；这是本地预算版本，不能与官方1.6M像素预算混为同一配置。
 
+## 配置远程服务地址
+
+Niratan 的「外部窗口 OCR」与「OCR 图片对比」可设置共享、持久保存的 PaddleOCR 服务地址，默认为 `http://127.0.0.1:19086`。填写 HTTP(S) 主机地址与端口即可，例如 `https://itx.example.com`；客户端自动请求 `/recognize`，地址不接受账号密码、额外路径、查询参数或 fragment。截图会发送到用户填写的服务器，客户端拒绝所有 HTTP 重定向，不会自动启动服务。
+
+脚本默认监听回环；将脚本部署到 ITX 并保留默认监听时，可在 Mac 上使用 SSH 隧道访问它（将 `user@itx` 替换为实际 SSH 用户和主机）：
+
+```sh
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:19087:127.0.0.1:19086 user@itx
+```
+
+然后在 Niratan 填写 `http://127.0.0.1:19087`。使用其他 HTTP(S) 地址时，须自行部署兼容该 HTTP 契约的服务或反向代理；客户端地址配置本身不包含远程安装、连接或模型下载。
+
 ## HTTP 契约
 
 `GET /health`：`provider`、`mode=spotting`、`modelRevision`、实际 `device`、`cold`。加载前 device 为 `unloaded`，首次成功识别后 cold 为 false。

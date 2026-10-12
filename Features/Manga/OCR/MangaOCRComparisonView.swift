@@ -15,6 +15,7 @@ struct MangaOCRComparisonCommands: Commands {
 
 /// A disposable comparison: no library import, OCR cache write, or automatic upload.
 struct MangaOCRComparisonView: View {
+    @AppStorage(MangaPaddleOCRSettings.defaultsKey) private var paddleServiceURL = MangaPaddleOCRSettings.defaultServiceURL
     @State private var imageData: Data?
     @State private var image: NSImage?
     @State private var filename = ""
@@ -30,6 +31,10 @@ struct MangaOCRComparisonView: View {
     @State private var generation = UUID()
     @State private var activeTaskID: UUID?
     private let runner = MangaOCRComparisonRunner()
+
+    private var invalidPaddleAddress: Bool {
+        (try? MangaPaddleOCRSettings.recognitionURL(for: paddleServiceURL)) == nil
+    }
 
     private var selectedOutput: MangaOCRProviderOutput? {
         runs.first(where: { $0.id == selectedRunID })?.output
@@ -70,7 +75,7 @@ struct MangaOCRComparisonView: View {
                 }
                 Button("Compare Image") { start() }
                     .buttonStyle(.borderedProminent)
-                    .disabled(imageData == nil || providers.isEmpty || task != nil)
+                    .disabled(imageData == nil || providers.isEmpty || task != nil || (providers.contains(.paddleVL) && invalidPaddleAddress))
             }
             HStack {
                 Button("Local Model Directory…", systemImage: "folder") { chooseModelDirectory() }
@@ -87,7 +92,17 @@ struct MangaOCRComparisonView: View {
             }
             Text("MangaOCR and PP-OCRv6 CTC support Japanese here. Use Apple Vision or PaddleOCR-VL for English.")
                 .font(.caption).foregroundStyle(.secondary)
-            Text("PaddleOCR-VL uses your local service at 127.0.0.1:19086. Models must be prepared before comparison.")
+            if providers.contains(.paddleVL) {
+                TextField("PaddleOCR Server", text: $paddleServiceURL)
+                    .textFieldStyle(.roundedBorder).disabled(task != nil)
+                if invalidPaddleAddress {
+                    Text("Enter a valid HTTP or HTTPS PaddleOCR server address without credentials, a path, query, or fragment.")
+                        .font(.caption).foregroundStyle(.red)
+                }
+                Text("PaddleOCR sends the selected image or window region to the configured server. Remote servers receive screenshots.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Text("Prepare the local OCR models and your PaddleOCR server before comparison.")
                 .font(.caption).foregroundStyle(.secondary)
             Text("Stopping a comparison discards its results; inference already running may continue.")
                 .font(.caption).foregroundStyle(.secondary)
@@ -114,6 +129,7 @@ struct MangaOCRComparisonView: View {
         }
         .padding(20)
         .frame(minWidth: 850, minHeight: 600)
+        .onChange(of: paddleServiceURL) { _, _ in if providers.contains(.paddleVL) { cancel(); clearResults() } }
         .onDisappear { cancel() }
     }
 

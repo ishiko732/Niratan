@@ -1,6 +1,214 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Automatic following is ready. Bring the selected window to the front to begin.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic following is ready. Bring the selected window to the front to begin."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动跟随已就绪，请将所选窗口切到前台开始。"
+          }
+        }
+      }
+    },
+    "Stop Following": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Following"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止跟随"
+          }
+        }
+      }
+    },
+    "PaddleOCR Server": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PaddleOCR Server"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PaddleOCR 服务地址"
+          }
+        }
+      }
+    },
+    "Enter a valid HTTP or HTTPS PaddleOCR server address without credentials, a path, query, or fragment.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a valid HTTP or HTTPS PaddleOCR server address without credentials, a path, query, or fragment."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入有效的 HTTP 或 HTTPS PaddleOCR 服务地址，不包含账号密码、路径、查询参数或片段。"
+          }
+        }
+      }
+    },
+    "The PaddleOCR service is unavailable. Check the configured server and try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The PaddleOCR service is unavailable. Check the configured server and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PaddleOCR 服务不可用，请检查已配置的服务器后重试。"
+          }
+        }
+      }
+    },
+    "The PaddleOCR request timed out. Try a smaller image or check the configured server.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The PaddleOCR request timed out. Try a smaller image or check the configured server."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PaddleOCR 请求超时，请尝试较小的图片或检查已配置的服务器。"
+          }
+        }
+      }
+    },
+    "Uses the active Profile’s language and dictionaries.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uses the active Profile’s language and dictionaries."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用当前 Profile 的语言与词典。"
+          }
+        }
+      }
+    },
+    "PaddleOCR sends the selected image or window region to the configured server. Remote servers receive screenshots.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PaddleOCR sends the selected image or window region to the configured server. Remote servers receive screenshots."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PaddleOCR 会将所选图片或窗口区域发送到已配置的服务器。远程服务器会接收到截图。"
+          }
+        }
+      }
+    },
+    "Automatically Recognize Page Turns": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatically Recognize Page Turns"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动识别翻页"
+          }
+        }
+      }
+    },
+    "Automatic following recognizes each new page after the selected region becomes stable. With PaddleOCR, each stable page is sent to the configured server.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic following recognizes each new page after the selected region becomes stable. With PaddleOCR, each stable page is sent to the configured server."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动跟随会在所选区域稳定后识别新页面。使用 PaddleOCR 时，每个稳定页面都会发送到已配置的服务器。"
+          }
+        }
+      }
+    },
+    "Switching away pauses the text layer. Returning to an unchanged window restores it without OCR. With automatic following enabled, changed pages are recognized after becoming stable.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switching away pauses the text layer. Returning to an unchanged window restores it without OCR. With automatic following enabled, changed pages are recognized after becoming stable."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换到其他窗口时会暂停文字层。返回内容未变的窗口可直接恢复，无需重新识别；开启自动跟随后，变化页面会在稳定后重新识别。"
+          }
+        }
+      }
+    },
+    "Only the selected window region is checked for changes while OCR is active. Screenshots stay in memory and are sent only to your selected PaddleOCR server.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the selected window region is checked for changes while OCR is active. Screenshots stay in memory and are sent only to your selected PaddleOCR server."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OCR 活动期间只检查所选窗口区域的变化。截图保留在内存中，并仅在选择 PaddleOCR 时发送到指定服务器。"
+          }
+        }
+      }
+    },
+    "Prepare the local OCR models and your PaddleOCR server before comparison.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prepare the local OCR models and your PaddleOCR server before comparison."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对比前请准备所需本地 OCR 模型与 PaddleOCR 服务。"
+          }
+        }
+      }
+    },
     "Text layer paused. Return to the same window to restore it.": {
       "localizations": {
         "en": {
