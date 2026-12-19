@@ -305,6 +305,7 @@ struct MiningContext {
     var sasayakiAudioFormat: AnkiAudioCompressionFormat = .aac
     var manga: MangaMiningContext? = nil
     var video: VideoMiningContext? = nil
+    var screenshotPNG: Data? = nil
 }
 
 struct MangaMiningContext {

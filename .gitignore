@@ -68,3 +68,6 @@ fastlane/test_output
 
 # Local visual brainstorming companion
 .superpowers/
+
+# Local Google OAuth build configuration
+GoogleSignIn.local.xcconfig

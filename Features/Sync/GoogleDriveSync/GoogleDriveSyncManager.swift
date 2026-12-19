@@ -60,6 +60,7 @@ final class GoogleDriveSyncManager {
     static let changeDelay: Duration = .seconds(30)
 
     var errorMessage: String?
+    private(set) var libraryMissing = false
     var lastSync: Date?
     @ObservationIgnored let store = SyncStorage.shared
     @ObservationIgnored let drive = GoogleDriveSyncHandler.shared
@@ -217,6 +218,7 @@ final class GoogleDriveSyncManager {
         remoteBooks = [:]
         unsupportedFormat = false
         errorMessage = nil
+        libraryMissing = false
         lastSync = nil
         try saveCache()
         try store.prepareLibrary()
@@ -254,8 +256,11 @@ final class GoogleDriveSyncManager {
 
     // MARK: - Running
 
-    func sync(book: BookMetadata? = nil) async {
+    func sync(book: BookMetadata? = nil, createLibraryFor connection: Int? = nil) async {
         guard enabled else { return }
+        if let connection {
+            guard connection == GoogleDriveClient.shared.connectionId, libraryMissing, !isSyncing else { return }
+        }
         let previous = stateTask
         if book == nil, let previous {
             await previous.value
@@ -275,7 +280,8 @@ final class GoogleDriveSyncManager {
             await previousFileTransfers?.value
 
             do {
-                try await runSync(book: book)
+                try await runSync(book: book, createLibrary: connection != nil)
+                libraryMissing = false
             } catch {
                 if !Task.isCancelled {
                     failRun(error)
@@ -354,6 +360,7 @@ final class GoogleDriveSyncManager {
 
     private func failRun(_ error: Error) {
         errorMessage = error.localizedDescription
+        libraryMissing = error is GoogleDriveLibraryError
         if error is SyncFormatError {
             unsupportedFormat = true
         }

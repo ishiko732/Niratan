@@ -104,7 +104,7 @@ nonisolated enum MangaOCRRegionBuilder {
     /// Per block: the grouped sentence and this block's UTF-16 offset in it.
     /// Furigana blocks keep their own text as the sentence so a click on the
     /// reading still looks up the reading itself.
-    static func sentenceAssignments(_ blocks: [MangaOCRBlock]) -> [(sentence: String, offset: Int)] {
+    static func sentenceAssignments(_ blocks: [MangaOCRBlock]) -> [(sentence: String, offset: Int, group: Int)] {
         guard !blocks.isEmpty else { return [] }
         var parents = Array(blocks.indices)
         func root(_ value: Int) -> Int {
@@ -156,7 +156,7 @@ nonisolated enum MangaOCRRegionBuilder {
             if groups[groupRoot] == nil { groupOrder.append(groupRoot) }
             groups[groupRoot, default: []].append(index)
         }
-        var result = Array(repeating: (sentence: "", offset: 0), count: blocks.count)
+        var result = Array(repeating: (sentence: "", offset: 0, group: 0), count: blocks.count)
         for groupRoot in groupOrder {
             let indices = (groups[groupRoot] ?? []).enumerated().sorted { lhs, rhs in
                 let order = compareReadingOrder(blocks[lhs.element], blocks[rhs.element])
@@ -166,12 +166,12 @@ nonisolated enum MangaOCRRegionBuilder {
             if members.isEmpty { members = indices }
             var sentence = ""
             for index in members {
-                result[index] = (sentence: "", offset: sentence.utf16.count)
+                result[index] = (sentence: "", offset: sentence.utf16.count, group: groupRoot)
                 sentence += blocks[index].text
             }
             for index in members { result[index].sentence = sentence }
             for index in indices where !members.contains(index) {
-                result[index] = (sentence: blocks[index].text, offset: 0)
+                result[index] = (sentence: blocks[index].text, offset: 0, group: -index - 1)
             }
         }
         return result

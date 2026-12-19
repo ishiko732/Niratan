@@ -27,7 +27,7 @@ enum GlobalShortcutActions {
 
     static let captureExternalOCR = ShortcutAction(
         id: "global.captureExternalOCR",
-        titleKey: "Capture External Window Text",
+        titleKey: "Start or Repeat External OCR",
         category: .global,
         scopes: [.global],
         defaultBinding: KeyboardShortcutBinding(

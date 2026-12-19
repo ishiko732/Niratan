@@ -29,45 +29,63 @@ nonisolated struct ExternalOCRFrameFingerprint: Sendable {
         return !inputFingerprint.differs(from: currentFingerprint)
     }
 
-    struct Difference {
-        let changedFraction: Double
-        /// Top-left origin, normalized within the captured region.
-        let normalizedBounds: CGRect?
-    }
-
-    func difference(from other: Self) -> Difference {
+    /// Small changes mask only occupied cells; broad or distributed changes invalidate the page.
+    /// Bounds use a top-left origin normalized within the capture, independent of the source app.
+    func localizedChanges(from other: Self, textRegions: [CGRect] = []) -> [CGRect]? {
         let size = 128
-        guard samples.count == size * size, other.samples.count == samples.count else {
-            return Difference(changedFraction: 1, normalizedBounds: nil)
-        }
-        var count = 0
-        var left = size, top = size, right = 0, bottom = 0
+        guard samples.count == size * size, other.samples.count == samples.count else { return nil }
+        var changed = 0
+        var tiles = [Bool](repeating: false, count: 8 * 8)
+        var cells = [Bool](repeating: false, count: 32 * 32)
         for index in samples.indices where abs(Int(samples[index]) - Int(other.samples[index])) > 16 {
-            count += 1
+            changed += 1
             let x = index % size, y = index / size
-            left = min(left, x); top = min(top, y)
-            right = max(right, x + 1); bottom = max(bottom, y + 1)
+            tiles[(y / 16) * 8 + x / 16] = true
+            cells[(y / 4) * 32 + x / 4] = true
         }
-        let bounds = count == 0 ? nil : CGRect(x: Double(left) / Double(size), y: Double(top) / Double(size),
-            width: Double(right - left) / Double(size), height: Double(bottom - top) / Double(size))
-        return Difference(changedFraction: Double(count) / Double(size * size), normalizedBounds: bounds)
-    }
-
-    /// Only classify a small, wide change at the actual window bottom against a fixed accepted page.
-    // shortcut: an initial capture containing controls may stay paused; a text-only region avoids that ambiguity.
-    func looksLikeBottomOverlay(comparedTo reference: Self, region: CGRect? = nil) -> Bool {
-        let region = region ?? CGRect(x: 0, y: 0, width: 1, height: 1)
-        guard [region.minX, region.minY, region.width, region.height].allSatisfy({ $0.isFinite }),
-              region.width > 0, region.height > 0, region.minX >= 0, region.minY >= 0,
-              region.maxX <= 1, region.maxY <= 1 else { return false }
-        let change = difference(from: reference)
-        guard change.changedFraction >= 5.0 / (128 * 128),
-              change.changedFraction * Double(region.width * region.height) <= 0.08,
-              let bounds = change.normalizedBounds else { return false }
-        let windowBounds = CGRect(x: region.minX + bounds.minX * region.width,
-            y: region.minY + bounds.minY * region.height,
-            width: bounds.width * region.width, height: bounds.height * region.height)
-        return windowBounds.minY >= 0.88 && windowBounds.width >= 0.25
+        guard changed >= 5 else { return [] }
+        // Sparse pages can replace most of their text while changing very little of the whole image.
+        var regions: [CGRect] = []
+        for rect in textRegions where !rect.isEmpty && !rect.isInfinite && !rect.isNull {
+            var merged = rect
+            var index = 0
+            while index < regions.count {
+                let other = regions[index]
+                let intersection = merged.intersection(other)
+                if !intersection.isNull, intersection.width * intersection.height > 0.5 * min(merged.width * merged.height, other.width * other.height) {
+                    merged = merged.union(regions.remove(at: index))
+                    index = 0
+                } else { index += 1 }
+            }
+            regions.append(merged)
+        }
+        var changedRegions = 0
+        var sampledRegions = 0
+        for region in regions {
+            let clipped = region.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+            guard !clipped.isNull, !clipped.isEmpty else { continue }
+            var ink = 0
+            var changedInk = 0
+            for y in max(0, Int(floor(clipped.minY * 128)))..<min(128, Int(ceil(clipped.maxY * 128))) {
+                for x in max(0, Int(floor(clipped.minX * 128)))..<min(128, Int(ceil(clipped.maxX * 128))) {
+                    let index = y * size + x
+                    if min(samples[index], other.samples[index]) < 200 {
+                        ink += 1
+                        if abs(Int(samples[index]) - Int(other.samples[index])) > 32 { changedInk += 1 }
+                    }
+                }
+            }
+            sampledRegions += 1
+            if ink >= 8, changedInk >= 8, Double(changedInk) / Double(ink) > 0.4 { changedRegions += 1 }
+        }
+        if sampledRegions > 0, changedRegions * 2 > sampledRegions { return nil }
+        guard Double(changed) / Double(size * size) <= 0.12,
+              Double(tiles.filter { $0 }.count) / Double(tiles.count) <= 0.35 else { return nil }
+        return cells.indices.compactMap { index in
+            guard cells[index] else { return nil }
+            return CGRect(x: Double(index % 32) / 32, y: Double(index / 32) / 32,
+                width: 1.0 / 32, height: 1.0 / 32)
+        }
     }
 
     func differs(from other: Self) -> Bool {

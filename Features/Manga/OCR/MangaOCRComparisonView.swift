@@ -15,12 +15,11 @@ struct MangaOCRComparisonCommands: Commands {
 
 /// A disposable comparison: no library import, OCR cache write, or automatic upload.
 struct MangaOCRComparisonView: View {
-    @AppStorage(MangaPaddleOCRSettings.defaultsKey) private var paddleServiceURL = MangaPaddleOCRSettings.defaultServiceURL
     @State private var imageData: Data?
     @State private var image: NSImage?
     @State private var filename = ""
-    @State private var modelDirectory: URL?
-    @State private var providers = Set(MangaOCRProviderID.allCases)
+    @State private var preferences = MangaOCRPreferences.shared
+    @State private var providers = Set(MangaOCRProviderID.allCases.filter { $0 != .oxr })
     @State private var language: MangaOCRLanguage = .japanese
     @State private var rightToLeft = true
     @State private var runs: [MangaOCRComparisonRun] = []
@@ -34,8 +33,9 @@ struct MangaOCRComparisonView: View {
     private let runner = MangaOCRComparisonRunner()
 
     private var invalidPaddleAddress: Bool {
-        (try? MangaPaddleOCRSettings.recognitionURL(for: paddleServiceURL)) == nil
+        (try? MangaPaddleOCRSettings.recognitionURL(for: preferences.paddleServiceURL)) == nil
     }
+    private var invalidOXRAddress: Bool { (try? MangaOXRSettings.endpoint(for: preferences.oxrServiceURL)) == nil }
 
     private var selectedPage: MangaOCRPageResult? {
         runs.first(where: { $0.id == selectedRunID })?.output?.page
@@ -43,6 +43,7 @@ struct MangaOCRComparisonView: View {
     }
 
     var body: some View {
+        @Bindable var preferences = preferences
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Button("Choose Image…", systemImage: "photo") { chooseImage() }
@@ -77,37 +78,54 @@ struct MangaOCRComparisonView: View {
                 }
                 Button("Compare Image") { start() }
                     .buttonStyle(.borderedProminent)
-                    .disabled(imageData == nil || providers.isEmpty || task != nil || (providers.contains(.paddleVL) && invalidPaddleAddress))
+                    .disabled(imageData == nil || providers.isEmpty || task != nil || (providers.contains(.paddleVL) && invalidPaddleAddress) || (providers.contains(.oxr) && invalidOXRAddress))
             }
-            if providers.contains(where: { $0 != .paddleVL }) {
+            if providers.contains(where: { $0.requiresLocalModels }) {
                 HStack {
                     Button("Local Model Directory…", systemImage: "folder") { chooseModelDirectory() }
                         .disabled(task != nil)
-                    Text(modelDirectory?.path ?? MangaOCRModelStore.shared.directory.path)
+                    Text(preferences.modelDirectory?.path ?? MangaOCRModelStore.shared.directory.path)
                         .font(.caption).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                    if modelDirectory != nil {
+                    if preferences.modelDirectory != nil {
                         Button("Use Default Directory") {
-                            modelDirectory = nil
-                            clearResults()
+                            do { try preferences.setModelDirectory(nil); clearResults() }
+                            catch { self.error = error.localizedDescription }
                         }
                         .disabled(task != nil)
                     }
                 }
             }
+            Picker("OCR Processing Mode", selection: $preferences.processingMode) {
+                Text("Progressive Results").tag(MangaOCRProcessingMode.perRegion)
+                Text("Whole-page Results").tag(MangaOCRProcessingMode.wholePage)
+            }
+            .disabled(task != nil)
+            Text("Progressive mode shows completed regions. PaddleOCR uses up to four overlapping image areas. Whole-page mode displays text after recognition; local engines may still process regions internally.")
+                .font(.caption).foregroundStyle(.secondary)
             Text("MangaOCR and PP-OCRv6 CTC support Japanese here. Use Apple Vision or PaddleOCR-VL for English.")
                 .font(.caption).foregroundStyle(.secondary)
             if providers.contains(.paddleVL) {
-                TextField("PaddleOCR Server", text: $paddleServiceURL)
+                TextField("PaddleOCR Server", text: $preferences.paddleServiceURL)
                     .textFieldStyle(.roundedBorder).disabled(task != nil)
                 if invalidPaddleAddress {
                     Text("Enter a valid HTTP or HTTPS PaddleOCR server address without credentials, a path, query, or fragment.")
                         .font(.caption).foregroundStyle(.red)
                 }
-                Text("PaddleOCR uses macOS Vision to locate text without downloading local OCR models. Detected text regions are sent one at a time to your configured server; remote servers receive screenshots.")
+                if preferences.processingMode == .perRegion {
+                    Text("PaddleOCR sends up to four overlapping image areas to your configured server one at a time. No local OCR models are required.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("Whole-page PaddleOCR sends the selected image to your configured server for recognition. No local OCR models are required.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if providers.contains(.oxr) {
+                OXRServerSettingsView(preferences: preferences, disabled: task != nil)
+            }
+            if preferences.processingMode == .perRegion {
+                Text("Recognized blocks appear as they finish. Apple Vision may recognize the whole page if its optional detector is unavailable.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Text("Recognized blocks appear as they finish. Apple Vision may recognize the whole page if its optional detector is unavailable.")
-                .font(.caption).foregroundStyle(.secondary)
             Text("Stopping a comparison discards its results; inference already running may continue.")
                 .font(.caption).foregroundStyle(.secondary)
             if let error { Text(error).foregroundStyle(.red).textSelection(.enabled) }
@@ -139,7 +157,11 @@ struct MangaOCRComparisonView: View {
         }
         .padding(20)
         .frame(minWidth: 850, minHeight: 600)
-        .onChange(of: paddleServiceURL) { _, _ in if providers.contains(.paddleVL) { cancel(); clearResults() } }
+        .onChange(of: preferences.processingMode) { _, _ in cancel(); clearResults() }
+        .onChange(of: preferences.selectionRevision) { _, _ in cancel(); clearResults() }
+        .onChange(of: preferences.paddleServiceURL) { _, _ in if providers.contains(.paddleVL) { cancel(); clearResults() } }
+        .onChange(of: preferences.oxrServiceURL) { _, _ in if providers.contains(.oxr) { cancel(); clearResults() } }
+        .onChange(of: preferences.oxrCredentialRevision) { _, _ in if providers.contains(.oxr) { cancel(); clearResults() } }
         .onDisappear { cancel() }
     }
 
@@ -186,6 +208,15 @@ struct MangaOCRComparisonView: View {
                 if let fallback = output.metadata.fallback {
                     Text(fallback).font(.caption).foregroundStyle(.orange).textSelection(.enabled)
                 }
+                if let failures = output.regionFailures, !failures.isEmpty {
+                    Text("Incomplete Recognition").font(.caption).foregroundStyle(.orange)
+                    ForEach(Array(failures.enumerated()), id: \.offset) { _, failure in
+                        Text("Region \(failure.index): \(failure.message)")
+                            .font(.caption).foregroundStyle(.red).textSelection(.enabled)
+                    }
+                } else {
+                    Text("Recognition Complete").font(.caption).foregroundStyle(.secondary)
+                }
                 Text("Detected Blocks: \(output.page.blocks.count)").font(.caption)
                 ForEach(Array(output.page.blocks.enumerated()), id: \.offset) { index, block in
                     HStack(alignment: .top) {
@@ -217,7 +248,7 @@ struct MangaOCRComparisonView: View {
 
     private func partialText(_ partial: MangaOCRComparisonProgress) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Recognized Blocks: \(partial.completed) / \(partial.total)").font(.caption)
+            Text("Processed Regions: \(partial.completed) / \(partial.total)").font(.caption)
             ForEach(Array(partial.page.blocks.enumerated()), id: \.offset) { index, block in
                 HStack(alignment: .top) {
                     Text("\(index + 1).").foregroundStyle(.secondary)
@@ -260,10 +291,10 @@ struct MangaOCRComparisonView: View {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        panel.directoryURL = modelDirectory ?? MangaOCRModelStore.shared.directory
+        panel.directoryURL = preferences.modelDirectory ?? MangaOCRModelStore.shared.directory
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        modelDirectory = url
-        clearResults()
+        do { try preferences.setModelDirectory(url); clearResults() }
+        catch { self.error = error.localizedDescription }
     }
 
     private func clearResults() {
@@ -288,14 +319,22 @@ struct MangaOCRComparisonView: View {
         let selectedProviders = MangaOCRProviderID.allCases.filter { providers.contains($0) }
         let selectedLanguage = language
         let selectedDirection = rightToLeft
-        let directory = modelDirectory
+        let mode = preferences.processingMode
+        var directory: URL?
+        var directoryError: String?
+        if selectedProviders.contains(where: { $0.requiresLocalModels }) {
+            do { directory = try preferences.resolveModelDirectory() }
+            catch { directoryError = error.localizedDescription }
+        }
+        let selectedDirectory = directory
+        let selectedDirectoryError = directoryError
         task = Task {
-            let scoped = directory?.startAccessingSecurityScopedResource() ?? false
-            defer { if scoped { directory?.stopAccessingSecurityScopedResource() } }
+            let scoped = selectedDirectory?.startAccessingSecurityScopedResource() ?? false
+            defer { if scoped { selectedDirectory?.stopAccessingSecurityScopedResource() } }
             do {
                 let result = try await runner.run(
                     data: data, providers: selectedProviders, language: selectedLanguage,
-                    rightToLeft: selectedDirection, modelDirectory: directory,
+                    rightToLeft: selectedDirection, modelDirectory: selectedDirectory, processingMode: mode, modelDirectoryError: selectedDirectoryError,
                     onProgress: { partial in
                         try Task.checkCancellation()
                         try await MainActor.run {

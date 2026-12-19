@@ -7,7 +7,7 @@ import Foundation
         var modelDirectory: URL?
         var output: URL?
         var download = false
-        var providers = MangaOCRProviderID.allCases
+        var providers = MangaOCRProviderID.allCases.filter { $0 != .oxr }
         var language = MangaOCRLanguage.japanese
         var image: URL?
         var fixture: URL?
@@ -72,6 +72,7 @@ import Foundation
             case .mangaCTC: MangaLocalOCRProvider(model: .mangaCTC, engine: engine)
             case .appleVision: MangaAppleVisionProvider(store: store, localEngine: engine)
             case .paddleVL: MangaPaddleOCRProvider()
+            case .oxr: MangaOXRProvider()
             }
         }
         let report = try await MangaOCRComparisonRunner().run(data: imageData, providers: instances,
@@ -83,6 +84,6 @@ import Foundation
     }
     enum CLIError: LocalizedError {
         case usage
-        var errorDescription: String? { "Usage: IMAGE --output REPORT.json [--model-dir DIR --download-models] [--providers mangaOCR,mangaCTC,appleVision,paddleVL] [--language ja|en] [--make-fixture PNG]" }
+        var errorDescription: String? { "Usage: IMAGE --output REPORT.json [--model-dir DIR --download-models] [--providers mangaOCR,mangaCTC,appleVision,paddleVL,oxr] [--language ja|en] [--make-fixture PNG]" }
     }
 }

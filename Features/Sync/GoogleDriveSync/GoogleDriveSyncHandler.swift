@@ -8,6 +8,14 @@
 
 import Foundation
 
+nonisolated enum GoogleDriveLibraryError: LocalizedError {
+    case notFound
+
+    var errorDescription: String? {
+        String(localized: "No accessible cloud library was found. If you already use Hoshi Reader, sync there and reconnect with the same Google account. Otherwise, create a cloud library to start syncing from Niratan.")
+    }
+}
+
 nonisolated struct GoogleDriveFile: Codable, Equatable, Sendable {
     var id: String
     var name: String
@@ -72,14 +80,11 @@ final class GoogleDriveSyncHandler {
         return try JSONDecoder().decode(GoogleDriveChanges.self, from: data)
     }
 
-    func layout() async throws -> (root: String, state: String, books: String) {
-        // A different OAuth project cannot see Hoshi's drive.file library. Creating another
-        // folder with the same name would silently reproduce the original split-library bug.
-        guard let root = try await folder(parent: "root", name: Self.rootFolderName, create: false) else {
-            throw GoogleDriveError.apiError(
-                String(localized: "The Hoshi Reader library is not accessible. Sync once in Hoshi Reader, then sign in again with the same Google account."),
-                statusCode: nil
-            )
+    func layout(createRoot: Bool = false) async throws -> (root: String, state: String, books: String) {
+        // An invisible root may belong to another OAuth project; create only after the
+        // user explicitly chooses a new library to avoid silently splitting existing data.
+        guard let root = try await folder(parent: "root", name: Self.rootFolderName, create: createRoot) else {
+            throw GoogleDriveLibraryError.notFound
         }
         guard let state = try await folder(parent: root, name: "state", create: true),
               let books = try await folder(parent: root, name: "books", create: true) else {
@@ -95,6 +100,7 @@ final class GoogleDriveSyncHandler {
         if !create {
             return nil
         }
+        try Task.checkCancellation()
         return try await createFolder(parent: parent, name: name)
     }
 

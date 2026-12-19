@@ -18,6 +18,8 @@ struct SyncView: View {
     @State private var showClearCacheConfirmation = false
     @State private var showSignOutConfirmation = false
     @State private var showQueue = false
+    @State private var showCreateLibraryConfirmation = false
+    @State private var createLibraryConnection: Int?
 
     private var needsLibraryAuthorization: Bool {
         userConfig.syncProvider == .gdrive && GoogleDriveAuth.shared.requiresLibraryAuthorization
@@ -110,6 +112,16 @@ struct SyncView: View {
             Button("OK") { }
         } message: {
             Text(errorMessage)
+        }
+        .alert("Create Cloud Library?", isPresented: $showCreateLibraryConfirmation) {
+            Button("Create Cloud Library") {
+                if let connection = createLibraryConnection {
+                    Task { await librarySync.sync(createLibraryFor: connection) }
+                }
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("Create a Hoshi Reader folder in this Google account and start syncing your Niratan books. If you already have a Hoshi Reader library, restore access to it first; creating another library could split your data between folders.")
         }
         .alert("Clear Cache?", isPresented: $showClearCacheConfirmation) {
             Button("Clear", role: .destructive) {
@@ -305,6 +317,13 @@ struct SyncView: View {
                     Text("Sync Now")
                 }
                 .disabled(librarySync.isSyncing)
+                if librarySync.libraryMissing {
+                    Button("Create Cloud Library") {
+                        createLibraryConnection = GoogleDriveClient.shared.connectionId
+                        showCreateLibraryConfirmation = true
+                    }
+                    .disabled(librarySync.isSyncing || isConnecting)
+                }
             }
         } footer: {
             VStack(alignment: .leading, spacing: 4) {

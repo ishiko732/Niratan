@@ -8,6 +8,7 @@ nonisolated struct ExternalOCRWindow: Identifiable, Sendable {
     let ownerPID: pid_t
     // Quartz global points, with the primary display's upper-left as origin.
     let frame: CGRect
+    var hasExplicitTitle = true
 }
 
 nonisolated struct ExternalOCRSnapshot: Identifiable, Sendable {
@@ -145,6 +146,6 @@ final class ExternalOCRCapture {
         let title = source.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return ExternalOCRWindow(id: source.windowID, title: title.isEmpty ? application.applicationName : title,
                                  ownerName: application.applicationName, ownerPID: application.processID,
-                                 frame: source.frame)
+                                 frame: source.frame, hasExplicitTitle: !title.isEmpty)
     }
 }

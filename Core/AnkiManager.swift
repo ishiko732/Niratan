@@ -590,6 +590,9 @@ class AnkiManager {
         }
         
         let pictureSource: (data: Data, fileExtension: String, filenamePrefix: String)? = {
+            if let screenshotPNG = context.screenshotPNG {
+                return (screenshotPNG, "png", "hoshi_external_ocr")
+            }
             if let manga = context.manga {
                 return (
                     manga.imageData,

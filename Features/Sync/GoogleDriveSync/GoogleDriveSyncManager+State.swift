@@ -37,9 +37,9 @@ private struct RemoteChanges {
 }
 
 extension GoogleDriveSyncManager {
-    func runSync(book: BookMetadata?) async throws {
+    func runSync(book: BookMetadata?, createLibrary: Bool = false) async throws {
         do {
-            try await syncState(book: book)
+            try await syncState(book: book, createLibrary: createLibrary)
         } catch {
             try? saveCache()
             throw error
@@ -47,11 +47,14 @@ extension GoogleDriveSyncManager {
         try saveCache()
     }
 
-    private func syncState(book: BookMetadata?) async throws {
+    private func syncState(book: BookMetadata?, createLibrary: Bool) async throws {
         try Task.checkCancellation()
         errorMessage = nil
         try prepareSharedLibrary()
         try store.detectLocalChanges()
+        if createLibrary {
+            try await loadLayout(createRoot: true)
+        }
 
         if let book {
             if cache.stateFolder.isEmpty {
@@ -131,8 +134,8 @@ extension GoogleDriveSyncManager {
         }
     }
 
-    private func loadLayout() async throws {
-        let layout = try await drive.layout()
+    private func loadLayout(createRoot: Bool = false) async throws {
+        let layout = try await drive.layout(createRoot: createRoot)
         try Task.checkCancellation()
         if !cache.root.isEmpty, cache.root != layout.root {
             // The library folder was trashed or replaced: start over against the new one.

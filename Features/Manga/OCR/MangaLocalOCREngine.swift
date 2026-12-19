@@ -87,24 +87,51 @@ actor MangaLocalOCREngine {
         rightToLeft: Bool = true,
         onProgress: @escaping @Sendable (MangaOCRPageResult, Int, Int) async throws -> Void = { _, _, _ in }
     ) async throws -> MangaOCRPageResult {
+        try await recognizeWithFailures(image, model: model, rightToLeft: rightToLeft,
+                                       continueOnRegionFailure: false, onProgress: onProgress).page
+    }
+
+    func recognizeWithFailures(
+        _ image: CGImage, model: MangaLocalOCRModel, rightToLeft: Bool,
+        continueOnRegionFailure: Bool = true,
+        onProgress: @escaping @Sendable (MangaOCRPageResult, Int, Int) async throws -> Void
+    ) async throws -> (page: MangaOCRPageResult, failures: [MangaOCRRegionFailure]) {
         let components = try await load(model)
         guard let page = MangaOCRBitmap(image: image) else { throw MangaOCREngineError.imageUnavailable }
         try Task.checkCancellation()
         let regions = try components.detector.detect(page)
+        return try await recognizeRegions(imageSize: CGSize(width: page.width, height: page.height), regions: regions,
+            rightToLeft: rightToLeft, continueOnRegionFailure: continueOnRegionFailure, onProgress: onProgress,
+            recognizeRegion: { try Self.recognizeBlock(page: page, region: $0, components: components) })
+    }
+
+    func recognizeRegions(
+        imageSize: CGSize, regions: [MangaDetectedTextRegion], rightToLeft: Bool,
+        continueOnRegionFailure: Bool,
+        onProgress: @escaping @Sendable (MangaOCRPageResult, Int, Int) async throws -> Void,
+        recognizeRegion: @Sendable (MangaDetectedTextRegion) throws -> MangaOCRBlock?
+    ) async throws -> (page: MangaOCRPageResult, failures: [MangaOCRRegionFailure]) {
         let order = MangaOCRReadingOrder.order(regions.map(\.rect), rightToLeft: rightToLeft)
-        let size = CGSize(width: page.width, height: page.height)
+        let size = imageSize
         var blocks: [MangaOCRBlock] = []
+        var failures: [MangaOCRRegionFailure] = []
         try await onProgress(.init(imageSize: size, blocks: []), 0, order.count)
         for (processed, index) in order.enumerated() {
             try Task.checkCancellation()
-            if let block = try Self.recognizeBlock(page: page, region: regions[index], components: components) {
-                blocks.append(block)
+            do {
+                if let block = try recognizeRegion(regions[index]) { blocks.append(block) }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                try Task.checkCancellation()
+                guard continueOnRegionFailure else { throw error }
+                failures.append(.init(index: processed + 1, box: regions[index].rect, message: error.localizedDescription))
             }
             try Task.checkCancellation()
             try await onProgress(.init(imageSize: size, blocks: Self.suppressContainedBlocks(blocks)), processed + 1, order.count)
         }
         try Task.checkCancellation()
-        return .init(imageSize: size, blocks: Self.suppressContainedBlocks(blocks))
+        return (.init(imageSize: size, blocks: Self.suppressContainedBlocks(blocks)), failures)
     }
 
     /// Detector-only pass, reused by the Vision engine to guide its crops.

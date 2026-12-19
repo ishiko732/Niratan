@@ -6,6 +6,28 @@ private final class QuickLookupPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+private final class QuickLookupFeedbackPanel: NSPanel {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
+extension QuickLookupPanelGeometry {
+    static func feedbackFrame(parent: CGRect, size: CGSize, visibleFrame: CGRect) -> CGRect {
+        let size = CGSize(width: min(size.width, visibleFrame.width), height: min(size.height, visibleFrame.height))
+        let candidates = [
+            CGRect(x: parent.midX - size.width / 2, y: parent.maxY + 8, width: size.width, height: size.height),
+            CGRect(x: parent.midX - size.width / 2, y: parent.minY - size.height - 8, width: size.width, height: size.height),
+            CGRect(x: parent.maxX + 8, y: parent.midY - size.height / 2, width: size.width, height: size.height),
+            CGRect(x: parent.minX - size.width - 8, y: parent.midY - size.height / 2, width: size.width, height: size.height)
+        ].map { frame in
+            CGRect(x: min(max(frame.minX, visibleFrame.minX), visibleFrame.maxX - size.width),
+                   y: min(max(frame.minY, visibleFrame.minY), visibleFrame.maxY - size.height),
+                   width: size.width, height: size.height)
+        }
+        return candidates.first { !$0.intersects(parent) } ?? candidates[0]
+    }
+}
+
 private struct QuickLookupStatusView: View {
     let message: String
 
@@ -29,9 +51,11 @@ private struct QuickLookupPanelContent: View {
     @Bindable var coordinator: PopupPresentationCoordinator
     let popupID: UUID
     let profileID: String
+    let screenshotPNG: Data?
     let onTextSelected: (UUID, SelectionData) -> Int?
     let onTapInside: (UUID) -> Void
     let onDismiss: (UUID) -> Void
+    let onMiningFeedback: (UUID, AnkiMiningResult) -> Void
 
     var body: some View {
         GeometryReader { geometry in
@@ -63,7 +87,12 @@ private struct QuickLookupPanelContent: View {
                     },
                     onSwipeDismiss: {
                         onDismiss(popupID)
-                    }
+                    },
+                    miningContextProvider: { sentence, _ in
+                        MiningContext(sentence: sentence, documentTitle: nil, coverURL: nil,
+                                      profileID: profileID, screenshotPNG: screenshotPNG)
+                    },
+                    onMiningFeedback: { result in onMiningFeedback(popupID, result) }
                 )
                 .id(popupID)
             }
@@ -82,12 +111,16 @@ final class QuickLookupPanelController {
     }
 
     private var coordinator: PopupPresentationCoordinator?
+    private var screenshotPNG: Data?
     private var panelEntries: [UUID: PopupPanelEntry] = [:]
     private var popupOrder: [UUID] = []
     private var statusPanel: QuickLookupPanel?
     private var outsideMonitor: Any?
     private var localMonitor: Any?
     private var statusDismissTask: Task<Void, Never>?
+    private var feedbackPanel: QuickLookupFeedbackPanel?
+    private var feedbackOwnerID: UUID?
+    private var feedbackDismissTask: Task<Void, Never>?
 
     private init() {}
 
@@ -96,11 +129,14 @@ final class QuickLookupPanelController {
         text: String,
         sentence: String? = nil,
         selectionUTF16Offset: Int? = nil,
+        screenshotPNG: Data? = nil,
+        miningContext: MiningContextSelection? = nil,
         profileID: String,
         anchorRect: CGRect,
         userConfig: UserConfig
     ) -> Bool {
         close()
+        self.screenshotPNG = screenshotPNG
         let coordinator = PopupPresentationCoordinator()
         self.coordinator = coordinator
         let rootSelection = SelectionData(
@@ -108,7 +144,7 @@ final class QuickLookupPanelController {
             sentence: sentence ?? text,
             rect: .zero,
             normalizedOffset: nil,
-            miningContext: sentence.map { MiningContextSelection.text($0, targetUTF16Location: selectionUTF16Offset) }
+            miningContext: miningContext ?? sentence.map { MiningContextSelection.text($0, targetUTF16Location: selectionUTF16Offset) }
         )
         guard coordinator.present(
             selection: rootSelection,
@@ -153,9 +189,11 @@ final class QuickLookupPanelController {
     }
 
     func close() {
+        closeMiningFeedback()
         statusDismissTask?.cancel()
         statusDismissTask = nil
         coordinator = nil
+        screenshotPNG = nil
         for popupID in popupOrder.reversed() {
             closePanel(id: popupID)
         }
@@ -173,6 +211,7 @@ final class QuickLookupPanelController {
         userConfig: UserConfig
     ) -> Int? {
         guard let parentEntry = panelEntries[parentID] else { return nil }
+        closeMiningFeedback()
         closePanels(after: parentID)
         coordinator.closeChildren(of: parentID)
 
@@ -213,6 +252,7 @@ final class QuickLookupPanelController {
                 coordinator: coordinator,
                 popupID: popupID,
                 profileID: profileID,
+                screenshotPNG: screenshotPNG,
                 onTextSelected: { popupID, selection in
                     QuickLookupPanelController.shared.presentChild(
                         parentID: popupID,
@@ -228,6 +268,10 @@ final class QuickLookupPanelController {
                 },
                 onDismiss: { popupID in
                     QuickLookupPanelController.shared.dismissPopup(id: popupID, coordinator: coordinator)
+                },
+                onMiningFeedback: { [weak self, weak coordinator] popupID, result in
+                    guard let self, let coordinator, self.coordinator === coordinator else { return }
+                    self.presentMiningFeedback(result, ownerID: popupID)
                 }
             )
             .environment(userConfig)
@@ -240,6 +284,58 @@ final class QuickLookupPanelController {
             shortcutManager: shortcutManager
         )
         popupOrder.append(popupID)
+    }
+
+    private func presentMiningFeedback(_ result: AnkiMiningResult, ownerID: UUID) {
+        guard let owner = panelEntries[ownerID]?.panel,
+              let rootID = popupOrder.first,
+              let root = panelEntries[rootID]?.panel else { return }
+        closeMiningFeedback()
+        let screen = root.screen ?? NSScreen.main
+        let visibleFrame = screen?.visibleFrame ?? root.frame
+        let width = min(result.status == .failed ? 300 : 220, visibleFrame.width)
+        let content = NSHostingView(rootView:
+            AnkiMiningToastView(toast: AnkiMiningToast(result: result), messageHeightLimit: 64)
+                .frame(width: width)
+                .glassEffect(.regular, in: .rect(cornerRadius: 12))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+        )
+        let frame = QuickLookupPanelGeometry.feedbackFrame(
+            parent: root.frame,
+            size: CGSize(width: width, height: max(36, content.fittingSize.height)),
+            visibleFrame: visibleFrame
+        )
+        let panel = QuickLookupFeedbackPanel(contentRect: frame,
+            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.hidesOnDeactivate = false
+        panel.becomesKeyOnlyIfNeeded = true
+        panel.isReleasedWhenClosed = false
+        panel.contentView = content
+        feedbackPanel = panel
+        feedbackOwnerID = ownerID
+        owner.addChildWindow(panel, ordered: .above)
+        panel.orderFrontRegardless()
+        feedbackDismissTask = Task { [weak self, weak panel] in
+            try? await Task.sleep(for: .seconds(result.status == .failed ? 3.5 : (result.status == .duplicate ? 2 : 1.2)))
+            guard !Task.isCancelled, let self, self.feedbackPanel === panel else { return }
+            self.closeMiningFeedback()
+        }
+    }
+
+    private func closeMiningFeedback() {
+        feedbackDismissTask?.cancel()
+        feedbackDismissTask = nil
+        if let panel = feedbackPanel {
+            panel.parent?.removeChildWindow(panel)
+            panel.orderOut(nil)
+        }
+        feedbackPanel = nil
+        feedbackOwnerID = nil
     }
 
     private func presentStatus(_ message: String, anchor: CGPoint) {
@@ -337,6 +433,7 @@ final class QuickLookupPanelController {
     }
 
     private func closePanel(id: UUID) {
+        if feedbackOwnerID == id { closeMiningFeedback() }
         guard let entry = panelEntries.removeValue(forKey: id) else { return }
         _ = entry.id
         entry.shortcutManager.uninstall()
@@ -355,6 +452,7 @@ final class QuickLookupPanelController {
 
     private func handleMouseDown(at point: CGPoint) {
         guard !hasAttachedSheet else { return }
+        if feedbackPanel?.frame.contains(point) == true { return }
         if statusPanel?.frame.contains(point) == true {
             return
         }
@@ -386,6 +484,7 @@ final class QuickLookupPanelController {
         ) { [weak self] event in
             guard let self else { return event }
             if event.type == .keyDown, event.keyCode == 53 {
+                guard !((event.window ?? NSApp.keyWindow) is ExternalOCRBlockPanel) else { return event }
                 guard !hasAttachedSheet else { return event }
                 dismissTopmostPanel()
                 return nil

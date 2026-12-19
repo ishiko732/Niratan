@@ -1,18 +1,945 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "Window controls changed. The text layer will return when the obstruction clears.": {
+    "No accessible cloud library was found. If you already use Hoshi Reader, sync there and reconnect with the same Google account. Otherwise, create a cloud library to start syncing from Niratan.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Window controls changed. The text layer will return when the obstruction clears."
+            "value": "No accessible cloud library was found. If you already use Hoshi Reader, sync there and reconnect with the same Google account. Otherwise, create a cloud library to start syncing from Niratan."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "窗口控件发生了变化，遮挡消失后文字层会恢复。"
+            "value": "未找到可访问的云端书库。如果已使用 Hoshi Reader，请先在那里同步，再使用同一个 Google 账号重新登录。否则，可创建云端书库，直接从 Niratan 开始同步。"
+          }
+        }
+      }
+    },
+    "Create a Hoshi Reader folder in this Google account and start syncing your Niratan books. If you already have a Hoshi Reader library, restore access to it first; creating another library could split your data between folders.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a Hoshi Reader folder in this Google account and start syncing your Niratan books. If you already have a Hoshi Reader library, restore access to it first; creating another library could split your data between folders."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将在此 Google 账号中创建 Hoshi Reader 文件夹，并开始同步 Niratan 书籍。如果已有 Hoshi Reader 书库，请先恢复访问权限；创建另一个书库可能使数据分散到不同文件夹中。"
+          }
+        }
+      }
+    },
+    "Create Cloud Library?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create Cloud Library?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "创建云端书库？"
+          }
+        }
+      }
+    },
+    "Create Cloud Library": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create Cloud Library"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "创建云端书库"
+          }
+        }
+      }
+    },
+    "The selected image is sent to the OXR server. Free OXR and local servers do not require a key; SoMark requires an API key. After page recognition, up to 16 detected vertical columns are sent again for correction; progressive mode updates each region as it finishes.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "The selected image is sent to the OXR server. Free OXR and local servers do not require a key; SoMark requires an API key. After page recognition, up to 16 detected vertical columns are sent again for correction; progressive mode updates each region as it finishes." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "所选图片会发送到 OXR 服务器。免费 OXR 和本地服务无需密钥；SoMark 正式服务需要 API 密钥。整页识别后，最多补发 16 个检测到的竖列用于校正；渐进模式在每个区域完成后更新。" } }
+      }
+    },
+    "OXR Base URL": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "OXR Base URL" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "OXR 服务基础地址" } }
+      }
+    },
+    "OXR Service": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "OXR Service" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "OXR 服务" } }
+      }
+    },
+    "Local OXR": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Local OXR" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "本地 OXR" } }
+      }
+    },
+    "Free OXR API": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Free OXR API" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "OXR 免费 API" } }
+      }
+    },
+    "Free OXR API (China)": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Free OXR API (China)" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "OXR 免费 API（中国）" } }
+      }
+    },
+    "SoMark API": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "SoMark API" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "SoMark 正式 API" } }
+      }
+    },
+    "OXR API Key": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "OXR API Key" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "OXR API 密钥" } }
+      }
+    },
+    "OXR API key saved for this address.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "OXR API key saved for this address." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "此地址的 OXR API 密钥已保存。" } }
+      }
+    },
+    "No OXR API key saved for this address.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "No OXR API key saved for this address." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "此地址尚未保存 OXR API 密钥。" } }
+      }
+    },
+    "The selected image is sent to the OXR server. Free OXR and local servers do not require a key; SoMark requires an API key. Results appear when the page finishes.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "The selected image is sent to the OXR server. Free OXR and local servers do not require a key; SoMark requires an API key. Results appear when the page finishes." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "所选图片会发送到 OXR 服务器。OXR 免费服务和本地服务无需密钥；SoMark 正式服务需要 API 密钥。整页处理完成后显示结果。" } }
+      }
+    },
+    "Enter a valid HTTP or HTTPS OXR base URL without credentials, query, or fragment.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Enter a valid HTTP or HTTPS OXR base URL without credentials, query, or fragment." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "请输入有效的 HTTP 或 HTTPS OXR 基础地址，不包含凭据、查询参数或片段。" } }
+      }
+    },
+    "The OXR service returned an invalid response.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "The OXR service returned an invalid response." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "OXR 服务返回了无效响应。" } }
+      }
+    },
+    "The OXR service is unavailable. Check the configured server and try again.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "The OXR service is unavailable. Check the configured server and try again." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "OXR 服务不可用，请检查配置的服务器后重试。" } }
+      }
+    },
+    "The OXR request timed out. Try a smaller image or check the server.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "The OXR request timed out. Try a smaller image or check the server." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "OXR 请求超时，请尝试较小的图片或检查服务器。" } }
+      }
+    },
+    "Unable to access the OXR API key in Keychain.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Unable to access the OXR API key in Keychain." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "无法访问钥匙串中的 OXR API 密钥。" } }
+      }
+    },
+    "An OXR API key requires an HTTPS server address.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "An OXR API key requires an HTTPS server address." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "使用 OXR API 密钥需要 HTTPS 服务器地址。" } }
+      }
+    },
+    "The OXR service returned an error (code %lld).": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "The OXR service returned an error (code %lld)." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "OXR 服务返回错误（代码 %lld）。" } }
+      }
+    },
+    "OXR returns results after the whole page is processed.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "OXR returns results after the whole page is processed." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "OXR 在整页处理完成后返回结果。" } }
+      }
+    },
+    "OXR sends images to:": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "OXR sends images to:" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "OXR 将图片发送至：" } }
+      }
+    },
+    "Per Area": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Per Area" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "分区" } }
+      }
+    },
+    "Progressive Results": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Progressive Results" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "渐进结果" } }
+      }
+    },
+    "Select text as soon as its area finishes.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Select text as soon as its area finishes." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "每完成一个区域即可划词。" } }
+      }
+    },
+    "Up to four overlapping image areas are sent to this server one at a time.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Up to four overlapping image areas are sent to this server one at a time." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "最多将 4 个带重叠的图片区域依次发送到此服务器。" } }
+      }
+    },
+    "The selected image is sent to this server for recognition.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "The selected image is sent to this server for recognition." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "所选图片会发送到此服务器进行识别。" } }
+      }
+    },
+    "Progressive mode shows completed regions. PaddleOCR uses up to four overlapping image areas. Whole-page mode displays text after recognition; local engines may still process regions internally.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Progressive mode shows completed regions. PaddleOCR uses up to four overlapping image areas. Whole-page mode displays text after recognition; local engines may still process regions internally." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "渐进模式逐区域显示结果，PaddleOCR 最多识别 4 个带重叠的大区域。整页模式完成后显示文字；本地引擎内部仍可能逐框处理。" } }
+      }
+    },
+    "PaddleOCR sends up to four overlapping image areas to your configured server one at a time. No local OCR models are required.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "PaddleOCR sends up to four overlapping image areas to your configured server one at a time. No local OCR models are required." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "PaddleOCR 最多将 4 个带重叠的大区域依次发送到所配置的服务器，不需要下载本地 OCR 模型。" } }
+      }
+    },
+    "Whole-page PaddleOCR sends the selected image to your configured server for recognition. No local OCR models are required.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Whole-page PaddleOCR sends the selected image to your configured server for recognition. No local OCR models are required." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "PaddleOCR 整页模式将所选图片发送到所配置的服务器识别，不需要下载本地 OCR 模型。" } }
+      }
+    },
+    "Copy": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Copy" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "复制" } }
+      }
+    },
+    "Unable to prepare the OCR screenshot for card creation.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to prepare the OCR screenshot for card creation."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法准备 OCR 制卡截图，请重新捕获。"
+          }
+        }
+      }
+    },
+
+    "Recognize Again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognize Again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新识别"
+          }
+        }
+      }
+    },
+    "Start or Repeat External OCR": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start or Repeat External OCR"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始／重新识别外部窗口"
+          }
+        }
+      }
+    },
+    "Waiting for the current request before recognizing again…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for the current request before recognizing again…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待当前请求结束后重新识别…"
+          }
+        }
+      }
+    },
+    "Expanded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expanded"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已展开"
+          }
+        }
+      }
+    },
+    "Collapsed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapsed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已收起"
+          }
+        }
+      }
+    },
+    "OCR elapsed: %.1f s": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OCR elapsed: %.1f s"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "识别耗时：%.1f 秒"
+          }
+        }
+      }
+    },
+    "OCR Paused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OCR Paused"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已暂停"
+          }
+        }
+      }
+    },
+    "Ready for Selection": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready for Selection"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可划词"
+          }
+        }
+      }
+    },
+    "External OCR": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "External OCR"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外部 OCR"
+          }
+        }
+      }
+    },
+    "Recognizing…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognizing…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "识别中…"
+          }
+        }
+      }
+    },
+    "Following": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Following"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟随中"
+          }
+        }
+      }
+    },
+    "Ready to Start": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready to Start"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待开始"
+          }
+        }
+      }
+    },
+    "Per Region": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per Region"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逐框"
+          }
+        }
+      }
+    },
+    "Whole Page": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whole Page"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整页"
+          }
+        }
+      }
+    },
+    "Advanced Settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Advanced Settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高级设置"
+          }
+        }
+      }
+    },
+    "Error Details": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Error Details"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "错误详情"
+          }
+        }
+      }
+    },
+    "Stop OCR": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop OCR"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止识别"
+          }
+        }
+      }
+    },
+    "Start Recognition": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start Recognition"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始识别"
+          }
+        }
+      }
+    },
+    "Select text as soon as its region finishes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select text as soon as its region finishes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成一个文字框即可划词。"
+          }
+        }
+      }
+    },
+    "Text appears when the selected page finishes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text appears when the selected page finishes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整页识别完成后显示文字。"
+          }
+        }
+      }
+    },
+    "Choose a window to preview": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a window to preview"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择窗口后显示预览"
+          }
+        }
+      }
+    },
+    "Select Region": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select Region"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择区域"
+          }
+        }
+      }
+    },
+    "Outline Color": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outline Color"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方框颜色"
+          }
+        }
+      }
+    },
+    "Outline color: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outline color: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方框颜色：%@"
+          }
+        }
+      }
+    },
+    "Custom Outline Color": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom Outline Color"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定义方框颜色"
+          }
+        }
+      }
+    },
+    "Enter a valid HTTP or HTTPS server address.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a valid HTTP or HTTPS server address."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入有效的 HTTP 或 HTTPS 服务地址。"
+          }
+        }
+      }
+    },
+    "Vision finds text locally; each region is sent to this server.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vision finds text locally; each region is sent to this server."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vision 在本机检测文字，逐框发送到此服务器。"
+          }
+        }
+      }
+    },
+    "The selected image is sent to this server once.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected image is sent to this server once."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所选图片一次发送到此服务器。"
+          }
+        }
+      }
+    },
+    "New pages are recognized after they become stable. Local engines may still process regions internally.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New pages are recognized after they become stable. Local engines may still process regions internally."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新页面稳定后自动识别。本地引擎内部仍可能逐框处理。"
+          }
+        }
+      }
+    },
+    "All regions were attempted. Ready text blocks: %lld; failed regions: %lld.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All regions were attempted. Ready text blocks: %lld; failed regions: %lld."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已尝试所有文字区域，可用文字块：%lld；失败区域：%lld。"
+          }
+        }
+      }
+    },
+    "OCR Processing Mode": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OCR Processing Mode"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OCR 处理方式"
+          }
+        }
+      }
+    },
+    "Per-region Results": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per-region Results"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逐框识别与显示"
+          }
+        }
+      }
+    },
+    "Whole-page Results": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whole-page Results"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整页识别与显示"
+          }
+        }
+      }
+    },
+    "Per-region mode displays text as each region finishes. Whole-page mode submits the selected image once to PaddleOCR and displays results once; local engines may still process regions internally.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per-region mode displays text as each region finishes. Whole-page mode submits the selected image once to PaddleOCR and displays results once; local engines may still process regions internally."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逐框模式会在每个文字框完成后显示结果。整页模式将所选图片一次提交给 PaddleOCR，并一次显示结果；本地引擎内部仍可能逐框处理。"
+          }
+        }
+      }
+    },
+    "The selected OCR model directory is unavailable: %@. Reconnect the drive or choose the directory again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected OCR model directory is unavailable: %@. Reconnect the drive or choose the directory again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所选 OCR 模型目录不可用：%@。请重新连接硬盘或再次选择目录。"
+          }
+        }
+      }
+    },
+    "Recognition Complete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognition Complete"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "识别完成"
+          }
+        }
+      }
+    },
+    "Region %lld: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Region %lld: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "区域 %lld：%@"
+          }
+        }
+      }
+    },
+    "Processed Regions: %lld / %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Processed Regions: %lld / %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已处理区域：%lld / %lld"
+          }
+        }
+      }
+    },
+    "Processed text regions: %lld / %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Processed text regions: %lld / %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已处理文字区域：%lld / %lld"
+          }
+        }
+      }
+    },
+    "Whole-page PaddleOCR sends the selected image to your configured server once. No local OCR models are required.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whole-page PaddleOCR sends the selected image to your configured server once. No local OCR models are required."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整页 PaddleOCR 会将所选图片一次发送到指定服务器，无需本地 OCR 模型。"
+          }
+        }
+      }
+    },
+    "Automatic following recognizes each new page after the selected region becomes stable. PaddleOCR sends each stable page to the configured server, as regions or one image according to the selected mode.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic following recognizes each new page after the selected region becomes stable. PaddleOCR sends each stable page to the configured server, as regions or one image according to the selected mode."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动跟随会在所选区域稳定后识别新页面。PaddleOCR 根据所选模式，将稳定页面逐框或整张发送到指定服务器。"
+          }
+        }
+      }
+    },
+    "Bottom controls changed. Refreshing this page automatically…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bottom controls changed. Refreshing this page automatically…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "底部控件发生了变化，正在自动刷新本页…"
+          }
+        }
+      }
+    },
+    "Window controls changed. Checking the stable page…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Window controls changed. Checking the stable page…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗口控件发生了变化，正在检查稳定画面…"
           }
         }
       }

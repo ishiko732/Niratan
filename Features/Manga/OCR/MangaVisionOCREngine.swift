@@ -56,8 +56,9 @@ actor MangaVisionOCREngine {
     }
 
     func recognizeWithLayout(_ image: CGImage, rightToLeft: Bool = true,
+                             continueOnRegionFailure: Bool = false,
                              onProgress: @escaping @Sendable (MangaOCRPageResult, Int, Int) async throws -> Void = { _, _, _ in }) async throws
-        -> (page: MangaOCRPageResult, usedDetector: Bool, fallback: String?) {
+        -> (page: MangaOCRPageResult, usedDetector: Bool, fallback: String?, failures: [MangaOCRRegionFailure]) {
         let size = CGSize(width: image.width, height: image.height)
         var fallback: String?
         if configuration.layout == .detectorCrops {
@@ -72,8 +73,10 @@ actor MangaVisionOCREngine {
                 fallback = "Comic detector unavailable or failed; whole-page Vision used."
             }
             if let regions {
-                let page = try await recognizeCrops(image, regions: regions, rightToLeft: rightToLeft, onProgress: onProgress)
-                return (page, true, nil)
+                let result = try await recognizeCropsWithFailures(image, regions: regions, rightToLeft: rightToLeft,
+                    continueOnRegionFailure: continueOnRegionFailure, onProgress: onProgress,
+                    recognizeRegion: { try await self.recognizeBlock(image, region: $0) })
+                return (result.page, true, nil, result.failures)
             }
         }
         try Task.checkCancellation()
@@ -110,7 +113,7 @@ actor MangaVisionOCREngine {
         try Task.checkCancellation()
         try await onProgress(page, 1, 1)
         try Task.checkCancellation()
-        return (page, false, fallback)
+        return (page, false, fallback, [])
     }
 
     func recognizeCrops(
@@ -119,21 +122,39 @@ actor MangaVisionOCREngine {
         rightToLeft: Bool,
         onProgress: @escaping @Sendable (MangaOCRPageResult, Int, Int) async throws -> Void
     ) async throws -> MangaOCRPageResult {
+        try await recognizeCropsWithFailures(image, regions: regions, rightToLeft: rightToLeft,
+            continueOnRegionFailure: false, onProgress: onProgress,
+            recognizeRegion: { try await self.recognizeBlock(image, region: $0) }).page
+    }
+
+    func recognizeCropsWithFailures(
+        _ image: CGImage, regions: [MangaDetectedTextRegion], rightToLeft: Bool,
+        continueOnRegionFailure: Bool,
+        onProgress: @escaping @Sendable (MangaOCRPageResult, Int, Int) async throws -> Void,
+        recognizeRegion: @Sendable (MangaDetectedTextRegion) async throws -> MangaOCRBlock?
+    ) async throws -> (page: MangaOCRPageResult, failures: [MangaOCRRegionFailure]) {
         let size = CGSize(width: image.width, height: image.height)
         let order = MangaOCRReadingOrder.order(regions.map(\.rect), rightToLeft: rightToLeft)
         var blocks: [MangaOCRBlock] = []
+        var failures: [MangaOCRRegionFailure] = []
         try Task.checkCancellation()
         try await onProgress(.init(imageSize: size, blocks: []), 0, order.count)
         for (processed, index) in order.enumerated() {
             try Task.checkCancellation()
-            if let block = try await recognizeBlock(image, region: regions[index]) {
-                blocks.append(block)
+            do {
+                if let block = try await recognizeRegion(regions[index]) { blocks.append(block) }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                try Task.checkCancellation()
+                guard continueOnRegionFailure else { throw error }
+                failures.append(.init(index: processed + 1, box: regions[index].rect, message: error.localizedDescription))
             }
             try Task.checkCancellation()
             try await onProgress(.init(imageSize: size, blocks: blocks), processed + 1, order.count)
         }
         try Task.checkCancellation()
-        return MangaOCRPageResult(imageSize: size, blocks: blocks)
+        return (MangaOCRPageResult(imageSize: size, blocks: blocks), failures)
     }
 
     private func recognizeBlock(_ image: CGImage, region: MangaDetectedTextRegion) async throws -> MangaOCRBlock? {

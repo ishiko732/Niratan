@@ -1,0 +1,2 @@
+// Local builds may supply the same desktop OAuth configuration as the release.
+#include? "GoogleSignIn.local.xcconfig"

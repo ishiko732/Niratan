@@ -50,6 +50,7 @@ struct HoshiNativeMacApp: App {
             }
                 .frame(minWidth: 900, minHeight: 620)
                 .environment(userConfig)
+                .environment(externalOCRSession)
                 .environment(selectionLookupCoordinator)
                 .preferredColorScheme(preferredColorScheme)
                 .onAppear {
@@ -92,9 +93,6 @@ struct HoshiNativeMacApp: App {
                 .onChange(of: userConfig.enableLocalAudio) { _, _ in
                     LocalFileServer.shared.setAudioServer(enabled: userConfig.enableLocalAudio)
                 }
-                .onChange(of: userConfig.effectiveShortcutBinding(for: GlobalShortcutActions.captureExternalOCR)) { _, _ in
-                    externalOCRSession.refreshShortcut()
-                }
                 .onChange(of: userConfig.shortcutBinding(for: GlobalShortcutActions.lookupSelectedText)) { _, _ in
                     selectionLookupCoordinator.refresh()
                 }
@@ -116,7 +114,8 @@ struct HoshiNativeMacApp: App {
                 .environment(externalOCRSession)
                 .preferredColorScheme(preferredColorScheme)
         }
-        .defaultSize(width: 700, height: 570)
+        .defaultSize(width: 420, height: 560)
+        .windowResizability(.contentSize)
 
         Settings {
             NativeSettingsWindowRoot()

@@ -167,6 +167,91 @@ struct ExternalOCRFollowTests {
         stopped.finish()
         await waitUntil { !runner.isRunning }
         precondition(stopped.published.isEmpty && stopped.maximumActive == 1)
+        // A small localized strip present on the first frame is treated symmetrically.
+        let cleanContext = CGContext(data: nil, width: 128, height: 128, bitsPerComponent: 8,
+            bytesPerRow: 128, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)!
+        cleanContext.setFillColor(gray: 1, alpha: 1)
+        cleanContext.fill(CGRect(x: 0, y: 0, width: 128, height: 128))
+        let cleanImage = cleanContext.makeImage()!
+        cleanContext.setFillColor(gray: 0.1, alpha: 1)
+        cleanContext.fill(CGRect(x: 8, y: 0, width: 112, height: 12))
+        let dirtyImage = cleanContext.makeImage()!
+        let clean = try ExternalOCRFrameFingerprint(image: cleanImage)
+        let dirty = try ExternalOCRFrameFingerprint(image: dirtyImage)
+        precondition(clean.localizedChanges(from: dirty) != nil)
+        precondition(dirty.localizedChanges(from: clean) != nil)
+        let sameInitialInput = try ExternalOCRFrameFingerprint.matches(input: dirtyImage, current: cleanImage)
+        precondition(!sameInitialInput)
+        // Initial controls may change after the baseline but before any inference starts.
+        var startup = ExternalOCRFollowStability()
+        var initialOffered = false
+        let startupWork = HeldWork()
+        let startupSession = UUID()
+        for time in [0.0, 0.3, 0.61, 1.0, 2.0] {
+            if initialOffered, let localized = dirty.localizedChanges(from: clean), !localized.isEmpty { continue }
+            startup.observe(dirty, at: time)
+            if let candidate = startup.ready(at: time) {
+                let key = ExternalOCRFollowRunner.Key(session: startupSession, frame: candidate.revision)
+                runner.offer(key) {
+                    initialOffered = true
+                    await startupWork.run("first captured page", key: key, runner: runner)
+                }
+                await waitUntil { initialOffered }
+            }
+        }
+        precondition(startupWork.started == ["first captured page"])
+        startupWork.finish()
+        await waitUntil { !runner.isRunning }
+        precondition(startupWork.published == ["first captured page"])
+        // Controls appearing during a held inference must preserve its key and publish once.
+        let controlsWork = HeldWork()
+        let originalInput = ExternalOCRFollowRunner.Key(session: UUID(), frame: 1)
+        runner.offer(originalInput) { await controlsWork.run("original page", key: originalInput, runner: runner) }
+        await waitUntil { controlsWork.started.count == 1 }
+        for _ in 0..<20 {
+            precondition(dirty.localizedChanges(from: clean) != nil)
+            // This is the production localized-change branch: update the mask, without offering or invalidating.
+            precondition(runner.isCurrent(originalInput))
+            await Task.yield()
+        }
+        controlsWork.finish()
+        await waitUntil { !runner.isRunning }
+        precondition(controlsWork.started == ["original page"] && controlsWork.published == ["original page"])
+        // Completed OCR can show/hide the same controls repeatedly with no new inference.
+        for variant in [dirty, clean, dirty, clean] {
+            precondition(variant.localizedChanges(from: clean) != nil)
+        }
+        precondition(controlsWork.started.count == 1)
+        // A true new page still cancels publication of an old held input.
+        let changedPage = HeldWork()
+        let oldPageKey = ExternalOCRFollowRunner.Key(session: UUID(), frame: 1)
+        runner.offer(oldPageKey) { await changedPage.run("old page", key: oldPageKey, runner: runner) }
+        await waitUntil { changedPage.started.count == 1 }
+        precondition(drifted.localizedChanges(from: clean) == nil)
+        runner.invalidate()
+        changedPage.finish()
+        await waitUntil { !runner.isRunning }
+        precondition(changedPage.published.isEmpty)
+        // Failed inference consumes the same candidate too; polling cannot start another request.
+        enum ExpectedInferenceFailure: Error { case failed }
+        var failedControls = ExternalOCRFollowStability(stableDuration: 1.2)
+        failedControls.observe(clean, at: 0)
+        let failedCandidate = failedControls.ready(at: 1.21)!
+        let failedKey = ExternalOCRFollowRunner.Key(session: UUID(), frame: failedCandidate.revision)
+        var failedRequests = 0
+        runner.offer(failedKey) {
+            failedRequests += 1
+            do { throw ExpectedInferenceFailure.failed } catch { }
+        }
+        await waitUntil { failedRequests == 1 && !runner.isRunning }
+        for sample in 2...20 {
+            failedControls.observe(clean, at: Double(sample))
+            if let candidate = failedControls.ready(at: Double(sample)) {
+                runner.offer(.init(session: failedKey.session, frame: candidate.revision)) { failedRequests += 1 }
+            }
+        }
+        await Task.yield()
+        precondition(failedRequests == 1)
         print("PASS: fixed-frame stability, latest-only serial drain, pause/reoffer, and actual OCR input validation")
     }
 }

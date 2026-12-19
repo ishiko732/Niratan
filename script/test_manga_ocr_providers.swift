@@ -59,6 +59,30 @@ private struct OverloadProvider: MangaOCRProvider {
     }
     static func main() async throws {
         try await PaddleProgressTests.run()
+        try await RegionFailureTests.run()
+        try await OXRColumnTests.run()
+        for (address, expected) in [
+            ("http://127.0.0.1:19087/v1", "http://127.0.0.1:19087/v1/parse/sync"),
+            ("https://free-oxr.somark.cn/api/v1/", "https://free-oxr.somark.cn/api/v1/parse/sync"),
+            ("https://somark.ai/api/v1", "https://somark.ai/api/v1/parse/sync")
+        ] { check(try MangaOXRSettings.endpoint(for: address).absoluteString == expected) }
+        for address in ["", "ftp://host", "http://user:password@host/v1", "https://host/v1?key=secret", "https://host/v1#part", "http://host/../v1"] {
+            expectThrows { _ = try MangaOXRSettings.endpoint(for: address) }
+        }
+        func oxrResponse(code: Int = 0, width: Int = 20, box: [Double] = [2, 1, 12, 19], type: String = "Text", text: String = "日本語") throws -> Data {
+            try JSONSerialization.data(withJSONObject: ["code": code, "data": ["result": ["outputs": ["json": ["pages": [["page_size": ["w": width, "h": 20], "blocks": [["type": type, "bbox": box, "content": text]]]]]]]]])
+        }
+        let oxrSize = CGSize(width: 20, height: 20)
+        let oxr = try MangaOXRProvider.decode(oxrResponse(), imageSize: oxrSize, rightToLeft: true)
+        precondition(oxr.page.blocks.count == 1 && oxr.page.blocks[0].text == "日本語")
+        precondition(oxr.page.blocks[0].box == CGRect(x: 2, y: 1, width: 10, height: 18))
+        precondition(oxr.page.blocks[0].lineBoxes == nil)
+        check(try MangaOXRProvider.decode(oxrResponse(type: "picture"), imageSize: oxrSize, rightToLeft: true).page.blocks.isEmpty)
+        check(try MangaOXRProvider.decode(oxrResponse(type: "Code Block", text: "```swift\nprint(1)\n```"), imageSize: oxrSize, rightToLeft: true).page.blocks.isEmpty)
+        for data in [try oxrResponse(code: 7), try oxrResponse(width: 19), try oxrResponse(box: [-1, 1, 12, 19]),
+                     try oxrResponse(box: [2, 1, 21, 19]), try oxrResponse(box: [2, 1, 2, 19]), Data("{".utf8)] {
+            expectThrows { _ = try MangaOXRProvider.decode(data, imageSize: oxrSize, rightToLeft: true) }
+        }
         let defaults = UserDefaults(suiteName: "Niratan.PaddleEndpointTests.\(UUID().uuidString)")!
         defer { defaults.removeObject(forKey: MangaPaddleOCRSettings.defaultsKey) }
         check(MangaPaddleOCRSettings.serviceURL(defaults: defaults) == MangaPaddleOCRSettings.defaultServiceURL)
@@ -177,6 +201,10 @@ private struct OverloadProvider: MangaOCRProvider {
         let legacyReport = try await runner.run(data: png, providers: [OverloadProvider()],
             language: .japanese, rightToLeft: true) { _ in }
         precondition(legacyReport.runs.first?.output?.metadata.signature == "whole-page")
+        let explicitWholePage = try await runner.run(data: png, providers: [OverloadProvider()],
+            language: .japanese, rightToLeft: true, processingMode: .wholePage,
+            onProgress: { _ in fatalError("Whole-page mode must not use progressive entry") }) { _ in }
+        precondition(explicitWholePage.runs.first?.output?.metadata.signature == "whole-page")
         let dispatchProgress = Events()
         let progressiveReport = try await runner.run(data: png, providers: [OverloadProvider()],
             language: .japanese, rightToLeft: true, onProgress: { await dispatchProgress.recordProgress($0.completed) }) { _ in }

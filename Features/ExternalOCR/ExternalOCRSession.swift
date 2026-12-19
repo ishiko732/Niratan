@@ -7,28 +7,97 @@ import OSLog
 final class ExternalOCRSession {
     var windows: [ExternalOCRWindow] = []
     var selectedWindowID: CGWindowID? {
-        didSet { if oldValue != selectedWindowID { stop(); recognitionRegion = nil; regionWindowSize = nil; regionPreview = nil; refreshShortcut() } }
+        didSet {
+            guard oldValue != selectedWindowID else { return }
+            if oldValue != nil { saveWindowPreferences() }
+            resetTargetConfiguration()
+        }
     }
     var autoFollowEnabled = UserDefaults.standard.bool(forKey: "externalOCRAutoFollow") {
         didSet {
             if oldValue != autoFollowEnabled {
-                UserDefaults.standard.set(autoFollowEnabled, forKey: "externalOCRAutoFollow")
-                stop()
+                if !restoringWindowPreferences {
+                    UserDefaults.standard.set(autoFollowEnabled, forKey: "externalOCRAutoFollow")
+                    saveWindowPreferences()
+                    stop()
+                }
             }
         }
     }
     private(set) var followActive = false
-    var providerID: MangaOCRProviderID = .appleVision {
-        didSet { if oldValue != providerID { stop() } }
+    var providerID = MangaOCRProviderID(rawValue: ExternalOCRWindowPreferences().lastProvider) ?? .appleVision {
+        didSet {
+            guard oldValue != providerID, !restoringWindowPreferences else { return }
+            windowPreferences.lastProvider = providerID.rawValue
+            saveWindowPreferences()
+            stop()
+        }
     }
-    var modelDirectory: URL? {
-        didSet { if oldValue != modelDirectory { stop() } }
+    @ObservationIgnored private let windowPreferences = ExternalOCRWindowPreferences()
+    @ObservationIgnored private var windowPreferenceKey: String?
+    @ObservationIgnored private var restoringWindowPreferences = false
+
+    private func resetTargetConfiguration() {
+        stop()
+        recognitionRegion = nil
+        regionWindowSize = nil
+        restoreWindowPreferences()
+        targetPreview = nil
+        previewTask?.cancel()
+        previewGeneration = UUID()
+        refreshShortcut()
+        previewTask = Task { [weak self] in
+            guard let self else { return }
+            await self.refreshTargetPreview()
+        }
     }
+
+    private func restoreWindowPreferences() {
+        windowPreferenceKey = nil
+        guard let target = windows.first(where: { $0.id == selectedWindowID }) else { return }
+        let app = NSRunningApplication(processIdentifier: target.ownerPID)
+        // Capture uses the app name for untitled windows; those must not share a saved region.
+        if target.hasExplicitTitle {
+            let identity = app?.bundleIdentifier.map { "bundle:" + $0 }
+                ?? app?.bundleURL.map { "path:" + $0.standardizedFileURL.path }
+            windowPreferenceKey = ExternalOCRWindowPreferences.key(application: identity, title: target.title)
+        }
+        restoringWindowPreferences = true
+        defer { restoringWindowPreferences = false }
+        if let saved = windowPreferences.settings(for: windowPreferenceKey),
+           let engine = MangaOCRProviderID(rawValue: saved.provider) {
+            providerID = engine
+            autoFollowEnabled = saved.autoFollow
+            MangaOCRPreferences.shared.processingMode = saved.mode
+            recognitionRegion = saved.region
+            regionWindowSize = saved.region == nil ? nil : target.frame.size
+            // Observation callbacks are queued: restoration has already stopped the old session.
+            if var configuration = observedConfiguration {
+                configuration.mode = saved.mode
+                observedConfiguration = configuration
+            }
+        } else {
+            providerID = MangaOCRProviderID(rawValue: windowPreferences.lastProvider) ?? .appleVision
+            autoFollowEnabled = UserDefaults.standard.bool(forKey: "externalOCRAutoFollow")
+        }
+    }
+
+    private func saveWindowPreferences() {
+        guard !restoringWindowPreferences else { return }
+        windowPreferences.save(.init(provider: providerID.rawValue,
+            mode: MangaOCRPreferences.shared.processingMode, autoFollow: autoFollowEnabled,
+            region: recognitionRegion), for: windowPreferenceKey)
+    }
+    var modelDirectory: URL? { MangaOCRPreferences.shared.modelDirectory }
     private(set) var recognitionRegion: CGRect?
     private(set) var regionPreview: ExternalOCRSnapshot?
+    private(set) var targetPreview: ExternalOCRSnapshot?
     private var regionWindowSize: CGSize?
     private(set) var permissionGranted = ExternalOCRCapture.hasPermission
     private(set) var isBusy = false
+    private(set) var recognitionPaused = false
+    private(set) var recognitionStartedAt: Date?
+    private(set) var recognitionElapsedSeconds: TimeInterval?
     private(set) var overlayVisible = false
     private(set) var overlaySuspended = false
     private(set) var status = ""
@@ -37,25 +106,85 @@ final class ExternalOCRSession {
     private let captureService = ExternalOCRCapture()
     private let overlay = ExternalOCROverlayController()
     private let hotKey = SystemHotKeyRegistrar()
+    private let regionPicker = ExternalOCRRegionPickerPresenter()
+    private var recognitionOperation = UUID()
+    @ObservationIgnored private var previewTask: Task<Void, Never>?
+    @ObservationIgnored private var previewGeneration = UUID()
+    @ObservationIgnored private var observesConfiguration = false
+    @ObservationIgnored private var observedConfiguration: Configuration?
     private weak var userConfig: UserConfig?
     private var task: Task<Void, Never>?
+    private var restartTask: Task<Void, Never>?
     private var taskIdentity = UUID()
-    private var recheckIdentity = UUID()
     private var monitor: Task<Void, Never>?
-    private var recheckTask: Task<Void, Error>?
-    private var recheckDeadline: Task<Void, Never>?
     private var generation = UUID()
     private var lookupGeneration = UUID()
     private var currentValidation: Validation?
+    private var recentPages: [Validation] = []
+    private var followValidation: Validation?
+
     private var followStability = ExternalOCRFollowStability()
     @ObservationIgnored private lazy var followRunner = ExternalOCRFollowRunner { [weak self] running in
         guard let self else { return }
-        self.isBusy = running || self.task != nil || self.recheckTask != nil
+        self.isBusy = running || self.task != nil
     }
 
     func configure(userConfig: UserConfig) {
         self.userConfig = userConfig
         refreshShortcut()
+        if !observesConfiguration {
+            observesConfiguration = true
+            observeConfiguration()
+        }
+    }
+
+    private struct Configuration {
+        var mode: MangaOCRProcessingMode
+        let directoryRevision: Int
+        let server: String
+        let oxrServer: String
+        let oxrCredentialRevision: Int
+        let outline: String
+        let shortcut: KeyboardShortcutBinding?
+    }
+
+    private func observeConfiguration() {
+        let next = withObservationTracking {
+            let settings = MangaOCRPreferences.shared
+            return Configuration(mode: settings.processingMode, directoryRevision: settings.selectionRevision,
+                server: settings.paddleServiceURL, oxrServer: settings.oxrServiceURL,
+                oxrCredentialRevision: settings.oxrCredentialRevision, outline: settings.outlineColorHex,
+                shortcut: userConfig?.effectiveShortcutBinding(for: GlobalShortcutActions.captureExternalOCR))
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in self?.observeConfiguration() }
+        }
+        if let previous = observedConfiguration {
+            if previous.mode != next.mode || previous.directoryRevision != next.directoryRevision
+                || (providerID == .paddleVL && previous.server != next.server)
+                || (providerID == .oxr && (previous.oxrServer != next.oxrServer || previous.oxrCredentialRevision != next.oxrCredentialRevision)) { stop() }
+            if previous.shortcut != next.shortcut { refreshShortcut() }
+        }
+        if observedConfiguration?.mode != next.mode { saveWindowPreferences() }
+        observedConfiguration = next
+        if let color = ColorHexCodec.components(hexString: next.outline) {
+            overlay.setOutlineColor(NSColor(srgbRed: color.red, green: color.green, blue: color.blue, alpha: 1))
+        }
+    }
+
+    func refreshTargetPreview() async {
+        guard permissionGranted, let target = windows.first(where: { $0.id == selectedWindowID }) else { return }
+        let token = UUID()
+        previewGeneration = token
+        do {
+            let preview = try await captureService.capture(windowID: target.id,
+                expectedOwnerPID: target.ownerPID, maximumDimension: 480)
+            guard previewGeneration == token, selectedWindowID == target.id, !Task.isCancelled else { return }
+            targetPreview = preview
+        } catch is CancellationError { }
+        catch {
+            guard previewGeneration == token, selectedWindowID == target.id else { return }
+            targetPreview = nil
+        }
     }
 
     func refreshShortcut() {
@@ -63,7 +192,7 @@ final class ExternalOCRSession {
               let binding = userConfig.effectiveShortcutBinding(for: GlobalShortcutActions.captureExternalOCR) else {
             hotKey.unregister(); shortcutStatus = .inactive; return
         }
-        shortcutStatus = hotKey.register(binding: binding) { [weak self] in self?.recognize() }
+        shortcutStatus = hotKey.register(binding: binding) { [weak self] in self?.recognizeAgain() }
     }
 
     func requestPermission() async {
@@ -74,28 +203,46 @@ final class ExternalOCRSession {
     func refreshWindows() async {
         permissionGranted = ExternalOCRCapture.hasPermission
         do {
-            let previousOwner = windows.first(where: { $0.id == selectedWindowID })?.ownerPID
+            let previousTarget = windows.first(where: { $0.id == selectedWindowID })
             windows = try await captureService.windows()
-            if let selectedWindowID, let previousOwner,
-               windows.first(where: { $0.id == selectedWindowID })?.ownerPID != previousOwner {
-                self.selectedWindowID = nil
+            if let selectedWindowID {
+                if let current = windows.first(where: { $0.id == selectedWindowID }) {
+                    if let previousTarget {
+                        if previousTarget.ownerPID != current.ownerPID {
+                            self.selectedWindowID = nil
+                        } else if previousTarget.title != current.title || previousTarget.hasExplicitTitle != current.hasExplicitTitle {
+                            saveWindowPreferences()
+                            resetTargetConfiguration()
+                        }
+                    }
+                } else if let previousTarget,
+                          ExternalOCRCapture.currentWindowFrame(id: selectedWindowID,
+                            expectedOwnerPID: previousTarget.ownerPID, onScreenOnly: false) != nil {
+                    // Opening controls must not discard a minimized or off-Space capture target.
+                    windows.append(previousTarget)
+                } else { self.selectedWindowID = nil }
             }
-            if let selectedWindowID, !windows.contains(where: { $0.id == selectedWindowID }) {
-                self.selectedWindowID = nil
-            }
-            error = nil
         } catch { self.error = error.localizedDescription }
     }
 
     func stop() {
+        restartTask?.cancel()
+        restartTask = nil
         generation = UUID()
+        recognitionPaused = false
+        recognitionStartedAt = nil
+        recognitionOperation = UUID()
         lookupGeneration = UUID()
+        regionPicker.close()
+        regionPreview = nil
         // Inference may keep running remotely after cancellation; let it drain before new work.
         followRunner.invalidate()
         followStability.reset()
         followActive = false
         currentValidation = nil
-        recheckDeadline?.cancel()
+        recentPages.removeAll()
+
+        followValidation = nil
         monitor?.cancel()
         monitor = nil
         overlay.close()
@@ -119,13 +266,20 @@ final class ExternalOCRSession {
         error = nil
         task = Task {
             defer {
-                if taskIdentity == token { task = nil; isBusy = followRunner.isRunning || recheckTask != nil }
+                if taskIdentity == token { task = nil; isBusy = followRunner.isRunning }
             }
             do {
                 guard generation == token else { return }
                 let preview = try await captureService.capture(windowID: target.id, expectedOwnerPID: target.ownerPID)
                 guard generation == token, !Task.isCancelled else { return }
                 regionPreview = preview
+                regionPicker.present(image: preview.image, onSelect: { [weak self] rect in
+                    guard let self, self.regionPreview?.id == preview.id else { return }
+                    self.selectRegion(rect)
+                }, onCancel: { [weak self] in
+                    guard let self, self.regionPreview?.id == preview.id else { return }
+                    self.dismissRegionPicker()
+                })
             } catch is CancellationError { }
             catch { if generation == token { self.error = error.localizedDescription } }
         }
@@ -136,15 +290,17 @@ final class ExternalOCRSession {
         stop()
         recognitionRegion = region
         regionWindowSize = region == nil ? nil : preview.window.frame.size
+        saveWindowPreferences()
         regionPreview = nil
     }
 
-    func dismissRegionPicker() { regionPreview = nil }
+    func dismissRegionPicker() { regionPicker.close(); regionPreview = nil }
 
     func resetRegion() {
         stop()
         recognitionRegion = nil
         regionWindowSize = nil
+        saveWindowPreferences()
     }
 
     private func cropped(_ snapshot: ExternalOCRSnapshot, region: CGRect?, thumbnail: Bool = false) throws -> ExternalOCRSnapshot {
@@ -152,6 +308,28 @@ final class ExternalOCRSession {
         let result = try ExternalOCRRegionGeometry.crop(image: snapshot.image, screenFrame: snapshot.screenFrame,
             normalizedRect: region, minimumPixels: thumbnail ? 1 : 8)
         return ExternalOCRSnapshot(id: snapshot.id, image: result.image, window: snapshot.window, screenFrame: result.screenFrame)
+    }
+
+    func recognizeAgain() {
+        guard permissionGranted, userConfig != nil,
+              windows.contains(where: { $0.id == selectedWindowID }) else { return }
+        if !isBusy { recognize(); return }
+        stop()
+        let token = generation
+        status = String(localized: "Waiting for the current request before recognizing again…")
+        restartTask = Task { [weak self] in
+            do {
+                while let self, self.isBusy {
+                    guard self.generation == token else { return }
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                try Task.checkCancellation()
+                guard let self, self.generation == token else { return }
+                self.restartTask = nil
+                self.recognize()
+            } catch is CancellationError { }
+            catch { }
+        }
     }
 
     func recognize() {
@@ -164,7 +342,10 @@ final class ExternalOCRSession {
         let profile = ProfileRepository.shared.activeProfile
         let language: MangaOCRLanguage = profile.language == .english ? .english : .japanese
         let providerID = providerID
-        let directory = modelDirectory
+        let directory: URL?
+        do { directory = providerID.requiresLocalModels ? try MangaOCRPreferences.shared.resolveModelDirectory() : nil }
+        catch { self.error = error.localizedDescription; return }
+        let processingMode = MangaOCRPreferences.shared.processingMode
         let region = recognitionRegion
         let regionSize = regionWindowSize
         isBusy = true
@@ -176,7 +357,7 @@ final class ExternalOCRSession {
                 if scoped { directory?.stopAccessingSecurityScopedResource() }
                 if taskIdentity == token {
                     task = nil
-                    isBusy = followRunner.isRunning || recheckTask != nil
+                    isBusy = followRunner.isRunning
                 }
             }
             do {
@@ -198,49 +379,37 @@ final class ExternalOCRSession {
                             onScreenOnly: false) != nil else { throw ExternalOCRCaptureError.windowUnavailable }
                         if NSWorkspace.shared.frontmostApplication?.processIdentifier == target.ownerPID,
                            ExternalOCRCapture.isFrontmostWindow(id: target.id, ownerPID: target.ownerPID) { break }
-                        try await Task.sleep(for: .milliseconds(300))
+                        try await Task.sleep(for: .milliseconds(500))
                     }
                 }
                 guard generation == token else { return }
-                let before = try await captureService.capture(windowID: target.id, expectedOwnerPID: target.ownerPID, maximumDimension: 256)
+                let before = try await captureService.capture(windowID: target.id, expectedOwnerPID: target.ownerPID)
                 guard generation == token else { return }
                 if let regionSize, regionSize != before.window.frame.size { throw ExternalOCRCaptureError.windowUnavailable }
-                let baseline = try ExternalOCRFrameFingerprint(image: cropped(before, region: region, thumbnail: true).image)
+                let baseline = try ExternalOCRFrameFingerprint(image: cropped(before, region: region).image)
                 let provider = MangaOCRProviders.provider(providerID, modelDirectory: directory)
                 if autoFollowEnabled {
                     let state = Validation(snapshot: before, baseline: baseline, profileID: profile.id,
-                        region: region, token: token, provider: provider, reference: nil, language: language)
+                        region: region, token: token, provider: provider, reference: nil, language: language,
+                        processingMode: processingMode, modelDirectory: directory)
                     startFollowing(state)
                     return
                 }
                 guard NSWorkspace.shared.frontmostApplication?.processIdentifier == target.ownerPID,
                       ExternalOCRCapture.isFrontmostWindow(id: target.id, ownerPID: target.ownerPID)
                 else { throw ExternalOCRSessionError.notFrontmost }
-                let snapshot = try cropped(await captureService.capture(windowID: target.id, expectedOwnerPID: target.ownerPID), region: region)
+                let snapshot = try cropped(before, region: region)
                 guard snapshot.window.frame == before.window.frame else { throw ExternalOCRCaptureError.windowUnavailable }
                 guard generation == token else { return }
                 status = String(localized: "Recognizing external window…")
                 let validation = Validation(snapshot: snapshot, baseline: baseline, profileID: profile.id,
-                    region: region, token: token, provider: provider, reference: nil, language: language)
-                startProgressMonitoring(validation)
-                let result = try await provider.recognize(snapshot.image, language: language,
-                    rightToLeft: language == .japanese, onProgress: { [weak self] page, completed, total in
-                        guard let self else { throw CancellationError() }
-                        try await self.publishProgress(page, completed: completed, total: total, state: validation)
-                    })
-                try await confirmInput(validation)
-                guard generation == token else { return }
-                validation.reference = result
-                currentValidation = validation
-                try renderProgress(result.page, state: validation)
-                guard !result.page.blocks.isEmpty else {
-                    monitor?.cancel()
-                    status = String(localized: "No text was detected in the selected window.")
-                    if autoFollowEnabled { startMonitoring(validation) }
-                    return
+                    region: region, token: token, provider: provider, reference: nil, language: language,
+                    processingMode: processingMode, modelDirectory: directory)
+                let accepted = try await recognizeStablePage(validation, monitorProgress: true)
+                try await withActiveRecognition(accepted) {
+                    try restoreVariant(accepted)
                 }
-                status = String(localized: "Text is ready. Select text in the target window to look it up.")
-                startMonitoring(validation)
+                startMonitoring(accepted)
             } catch is CancellationError {
             } catch {
                 if generation == token { stop(); self.error = error.localizedDescription }
@@ -270,24 +439,45 @@ final class ExternalOCRSession {
 
     @MainActor private final class Validation {
         let snapshot: ExternalOCRSnapshot
-        var baseline: ExternalOCRFrameFingerprint
+        let baseline: ExternalOCRFrameFingerprint
         let profileID: String
         let region: CGRect?
         let token: UUID
         let provider: any MangaOCRProvider
         var reference: MangaOCRProviderOutput?
         var verifiedInput = false
+        var obstructedBounds: [CGRect] = []
+        var renderedPage: MangaOCRPageResult?
+        var textRegions: [CGRect] = []
+        var screenshotPNG: Data?
+        var screenshotTask: Task<Data?, Never>?
         var followKey: ExternalOCRFollowRunner.Key?
+        var recognitionOffered = false
         let language: MangaOCRLanguage
-        var pending: Task<Void, Error>?
+        let processingMode: MangaOCRProcessingMode
+        let modelDirectory: URL?
         var revision = 0
+        var lastProgress: (page: MangaOCRPageResult, completed: Int, total: Int, revision: Int, capturedAt: TimeInterval)?
+
+        func recordTextRegions(_ page: MangaOCRPageResult) {
+            let size = snapshot.image
+            textRegions = page.blocks.flatMap { block in
+                let boxes = block.lineBoxes.flatMap { $0.isEmpty ? nil : $0 } ?? [block.box]
+                return boxes.map {
+                    CGRect(x: $0.minX / Double(size.width), y: $0.minY / Double(size.height),
+                        width: $0.width / Double(size.width), height: $0.height / Double(size.height))
+                }
+            }
+        }
 
         init(snapshot: ExternalOCRSnapshot, baseline: ExternalOCRFrameFingerprint, profileID: String,
              region: CGRect?, token: UUID, provider: any MangaOCRProvider,
-             reference: MangaOCRProviderOutput?, language: MangaOCRLanguage) {
+             reference: MangaOCRProviderOutput?, language: MangaOCRLanguage,
+             processingMode: MangaOCRProcessingMode, modelDirectory: URL?) {
             self.snapshot = snapshot; self.baseline = baseline; self.profileID = profileID
             self.region = region; self.token = token; self.provider = provider
             self.reference = reference; self.language = language
+            self.processingMode = processingMode; self.modelDirectory = modelDirectory
         }
     }
 
@@ -309,15 +499,152 @@ final class ExternalOCRSession {
     private func thumbnail(_ state: Validation) async throws -> ExternalOCRFrameFingerprint {
         try checkContext(state)
         let current = try await captureService.capture(windowID: state.snapshot.window.id,
-            expectedOwnerPID: state.snapshot.window.ownerPID, maximumDimension: 256)
+            expectedOwnerPID: state.snapshot.window.ownerPID)
         try checkContext(state)
         guard current.window.frame == state.snapshot.window.frame else { throw ExternalOCRCaptureError.windowUnavailable }
-        return try ExternalOCRFrameFingerprint(image: cropped(current, region: state.region, thumbnail: true).image)
+        return try ExternalOCRFrameFingerprint(image: cropped(current, region: state.region).image)
     }
 
     private func checkProgressContext(_ state: Validation) throws {
-        try checkContext(state)
         if let key = state.followKey, !followRunner.isCurrent(key) { throw CancellationError() }
+        try checkContext(state)
+    }
+
+    // Keep the provider's completed regions in its live call; resume only after the same input is validated.
+    private func withActiveRecognition(_ state: Validation, operation: () async throws -> Void) async throws {
+        var paused = false
+        defer { if generation == state.token { recognitionPaused = false } }
+        while true {
+            do {
+                try checkProgressContext(state)
+                if paused { try await confirmInput(state) }
+                recognitionPaused = false
+                try await operation()
+                return
+            } catch ExternalOCRSessionError.notFrontmost {
+                paused = true
+                recognitionPaused = true
+                suspendOverlay(state)
+                let pausedAt = Date()
+                defer {
+                    if generation == state.token, let started = recognitionStartedAt {
+                        recognitionStartedAt = started.addingTimeInterval(Date().timeIntervalSince(pausedAt))
+                    }
+                }
+                try await Task.sleep(for: .milliseconds(500))
+            }
+        }
+    }
+
+    private func recognizePage(_ image: CGImage, state: Validation,
+        onProgress: @escaping @Sendable (MangaOCRPageResult, Int, Int) async throws -> Void) async throws -> MangaOCRProviderOutput {
+        let operation = UUID()
+        recognitionOperation = operation
+        let started = Date()
+        recognitionStartedAt = started
+        recognitionElapsedSeconds = nil
+        defer {
+            if generation == state.token, recognitionOperation == operation {
+                recognitionElapsedSeconds = max(0, Date().timeIntervalSince(recognitionStartedAt ?? started))
+                recognitionStartedAt = nil
+            }
+        }
+        if state.processingMode == .perRegion {
+            return try await state.provider.recognize(image, language: state.language,
+                rightToLeft: state.language == .japanese, onProgress: onProgress)
+        }
+        try await onProgress(.init(imageSize: CGSize(width: image.width, height: image.height), blocks: []), 0, 1)
+        let result = try await state.provider.recognize(image, language: state.language,
+            rightToLeft: state.language == .japanese, checkpoint: { [weak self] in
+                guard let self else { throw CancellationError() }
+                try await self.withActiveRecognition(state) {
+                    try await self.confirmInput(state)
+                }
+            })
+        try await onProgress(result.page, 1, 1)
+        return result
+    }
+
+    // Recognition always owns the fixed snapshot. Controls never trigger another full-page request.
+    private func recognizeStablePage(_ state: Validation, monitorProgress: Bool) async throws -> Validation {
+        if monitorProgress { startProgressMonitoring(state) }
+        let result = try await recognizePage(state.snapshot.image, state: state, onProgress: { [weak self] page, completed, total in
+            guard let self else { throw CancellationError() }
+            try await self.publishProgress(page, completed: completed, total: total, state: state)
+        })
+        // Attempted regions can include failures; only a complete result can represent the page's text.
+        if result.regionFailures?.isEmpty != false { state.recordTextRegions(result.page) }
+        try await withActiveRecognition(state) {
+            try await confirmInput(state)
+            try checkProgressContext(state)
+            state.reference = result
+        }
+        return state
+    }
+
+    private func restoreVariant(_ state: Validation) throws {
+        guard let result = state.reference else { throw ExternalOCRSessionError.contentChanged }
+        rememberPage(state)
+        currentValidation = state
+        try renderProgress(result.page, state: state)
+        showResultStatus(result)
+    }
+
+    private func rememberPage(_ state: Validation) {
+        guard let result = state.reference, result.regionFailures?.isEmpty != false else { return }
+        recentPages.removeAll { $0 === state }
+        recentPages.append(state)
+        if recentPages.count > 5 { recentPages.removeFirst(recentPages.count - 5) }
+    }
+
+    private func cachedPage(for image: CGImage) -> Validation? {
+        guard let fingerprint = try? ExternalOCRFrameFingerprint(image: image),
+              let pixels = image.dataProvider?.data else { return nil }
+        return recentPages.reversed().first { state in
+            guard !state.baseline.differs(from: fingerprint) else { return false }
+            let saved = state.snapshot.image
+            guard saved.width == image.width, saved.height == image.height,
+                  saved.bitsPerComponent == image.bitsPerComponent, saved.bitsPerPixel == image.bitsPerPixel,
+                  saved.bytesPerRow == image.bytesPerRow, saved.bitmapInfo == image.bitmapInfo,
+                  saved.colorSpace == image.colorSpace,
+                  let savedPixels = saved.dataProvider?.data else { return false }
+            return CFEqual(pixels, savedPixels)
+        }
+    }
+
+    private func updateObstruction(_ current: ExternalOCRFrameFingerprint, state: Validation,
+                                   reference: ExternalOCRFrameFingerprint? = nil) throws {
+        guard let changes = current.localizedChanges(from: reference ?? state.baseline, textRegions: state.textRegions) else { return }
+        let size = CGSize(width: state.snapshot.image.width, height: state.snapshot.image.height)
+        let bounds = changes.map {
+            CGRect(x: $0.minX * size.width, y: $0.minY * size.height,
+                width: $0.width * size.width, height: $0.height * size.height)
+        }
+        guard bounds != state.obstructedBounds else { return }
+        state.obstructedBounds = bounds
+        if let page = state.renderedPage, currentValidation === state { try renderProgress(page, state: state) }
+    }
+
+    private func showResultStatus(_ result: MangaOCRProviderOutput) {
+        let failures = result.regionFailures ?? []
+        if !failures.isEmpty {
+            status = String(localized: "All regions were attempted. Ready text blocks: \(result.page.blocks.count); failed regions: \(failures.count).")
+            error = failures.map { String(localized: "Region \($0.index): \($0.message)") }.joined(separator: "\n")
+        } else {
+            error = nil
+            status = result.page.blocks.isEmpty
+                ? String(localized: "No text was detected in the selected window.")
+                : String(localized: "Text is ready. Select text in the target window to look it up.")
+        }
+    }
+
+    // Fixed-reference localized differences hide only intersecting blocks, without a new OCR request.
+    private func validatedThumbnail(_ state: Validation, reference: ExternalOCRFrameFingerprint? = nil) async throws -> ExternalOCRFrameFingerprint {
+        try checkContext(state)
+        if state.reference == nil { try checkProgressContext(state) }
+        let current = try await stableThumbnail(state)
+        try updateObstruction(current, state: state, reference: reference)
+        return current
     }
 
     private func confirmInput(_ state: Validation) async throws {
@@ -326,37 +653,60 @@ final class ExternalOCRSession {
             expectedOwnerPID: state.snapshot.window.ownerPID), region: state.region)
         try checkProgressContext(state)
         guard current.screenFrame == state.snapshot.screenFrame,
-              try ExternalOCRFrameFingerprint.matches(input: state.snapshot.image, current: current.image)
-        else { throw ExternalOCRSessionError.contentChanged }
-        state.verifiedInput = true
+              current.image.width == state.snapshot.image.width,
+              current.image.height == state.snapshot.image.height else { throw ExternalOCRSessionError.contentChanged }
+        let input = try ExternalOCRFrameFingerprint(image: state.snapshot.image)
+        let captured = try ExternalOCRFrameFingerprint(image: current.image)
+        guard captured.localizedChanges(from: input, textRegions: state.textRegions) != nil else { throw ExternalOCRSessionError.contentChanged }
+        try updateObstruction(captured, state: state, reference: input)
+        // Full input equivalence is retained only when the original pixels are visible again.
+        state.verifiedInput = !input.differs(from: captured)
     }
 
     private func publishProgress(_ page: MangaOCRPageResult, completed: Int, total: Int, state: Validation) async throws {
-        try checkProgressContext(state)
-        let current = try await thumbnail(state)
-        try checkProgressContext(state)
-        guard !state.baseline.differs(from: current) else { throw ExternalOCRSessionError.contentChanged }
-        if !page.blocks.isEmpty && !state.verifiedInput { try await confirmInput(state) }
-        try checkProgressContext(state)
-        // One frame owns one validation identity; adding a box must not invalidate existing selections.
-        if !page.blocks.isEmpty || currentValidation === state {
-            if currentValidation !== state { overlay.close() }
-            currentValidation = state
-            try renderProgress(page, state: state)
+        try await withActiveRecognition(state) {
+            try checkProgressContext(state)
+            if !overlaySuspended, (completed < total || (total == 0 && page.blocks.isEmpty)), let previous = state.lastProgress,
+               previous.page == page, previous.completed == completed, previous.total == total,
+               previous.revision == state.revision,
+               ProcessInfo.processInfo.systemUptime - previous.capturedAt <= 0.25 {
+                return
+            }
+            let capturedAt = ProcessInfo.processInfo.systemUptime
+            let current = try await validatedThumbnail(state)
+            try checkProgressContext(state)
+            guard current.localizedChanges(from: state.baseline, textRegions: state.textRegions) != nil else { throw ExternalOCRSessionError.contentChanged }
+            if !page.blocks.isEmpty && !state.verifiedInput { try await confirmInput(state) }
+            try checkProgressContext(state)
+            // One frame owns one validation identity; adding a box must not invalidate existing selections.
+            if !page.blocks.isEmpty || currentValidation === state {
+                let needsRender = currentValidation !== state || state.renderedPage != page || overlaySuspended
+                if currentValidation !== state { overlay.close() }
+                currentValidation = state
+                if needsRender { try renderProgress(page, state: state) }
+            }
+            state.lastProgress = (page, completed, total, state.revision, capturedAt)
+            status = String(localized: "Processed Regions: \(completed) / \(total)")
+            error = nil
         }
-        status = String(localized: "Recognized text regions: \(completed) / \(total)")
-        error = nil
     }
 
     private func renderProgress(_ page: MangaOCRPageResult, state: Validation) throws {
         guard let userConfig else { throw CancellationError() }
-        try overlay.update(page: page, screenFrame: state.snapshot.screenFrame,
+        state.renderedPage = page
+        var visiblePage = page
+        visiblePage.blocks.removeAll { block in
+            let boxes = [block.box] + (block.lineBoxes ?? [])
+            return boxes.contains { box in state.obstructedBounds.contains { box.intersects($0) } }
+        }
+        try overlay.update(page: visiblePage, screenFrame: state.snapshot.screenFrame,
+            sourceWindow: state.snapshot.window,
             contentLanguage: ProfileRepository.shared.activeProfile.language, scanLength: userConfig.scanLength,
-            onDismiss: { [weak self] in self?.stop() }) { [weak self] selection, anchor in
-                self?.lookup(selection, anchor: anchor, validation: state)
+            onDismiss: { [weak self] in self?.stop() }) { [weak self] selection, anchor, block in
+                self?.lookup(selection, anchor: anchor, block: block, validation: state)
             }
         if overlaySuspended { overlay.resume() }
-        overlayVisible = !page.blocks.isEmpty
+        overlayVisible = !visiblePage.blocks.isEmpty
         overlaySuspended = false
     }
 
@@ -365,10 +715,14 @@ final class ExternalOCRSession {
         monitor = Task { [weak self] in
             while !Task.isCancelled {
                 do {
-                    try await Task.sleep(for: .milliseconds(300))
+                    try await Task.sleep(for: .milliseconds(500))
                     guard let self else { return }
-                    let current = try await self.thumbnail(state)
-                    guard !state.baseline.differs(from: current) else { throw ExternalOCRSessionError.contentChanged }
+                    let current = try await self.validatedThumbnail(state)
+                    guard current.localizedChanges(from: state.baseline, textRegions: state.textRegions) != nil else { throw ExternalOCRSessionError.contentChanged }
+                    if self.recognitionPaused {
+                        self.recognitionPaused = false
+                        if self.isBusy { self.status = String(localized: "Recognizing external window…") }
+                    }
                     if self.currentValidation === state, self.overlaySuspended {
                         self.overlay.resume()
                         self.overlaySuspended = false
@@ -395,98 +749,21 @@ final class ExternalOCRSession {
         return sample.fingerprint
     }
 
-    private func validate(_ state: Validation, allowRecheck: Bool = true) async throws {
+    private func validate(_ state: Validation) async throws {
         try checkContext(state)
-        if let pending = state.pending {
-            try await pending.value
-            try checkContext(state)
-        }
-        let current = try await stableThumbnail(state)
-        guard state.baseline.differs(from: current) else { return }
-        guard allowRecheck else { throw ExternalOCRSessionError.contentChanged }
-        // Another caller may have started verification while this thumbnail was captured.
-        if let pending = state.pending {
-            try await pending.value
-            let confirmed = try await stableThumbnail(state)
-            guard !state.baseline.differs(from: confirmed) else { throw ExternalOCRSessionError.contentChanged }
-            return
-        }
-        isBusy = true
-        Logger(subsystem: "moe.shishamo.hoshi", category: "ExternalOCR").notice("content recheck started")
-        overlay.setInteractionEnabled(false)
-        status = String(localized: "Checking whether the window text changed…")
-        let operation = Task {
-            var succeeded = false
-            defer {
-                // Clear the shared flight before its value wakes waiting monitor/lookup callers.
-                state.pending = nil
-                if self.recheckIdentity == state.token {
-                    self.recheckTask = nil
-                    self.recheckDeadline?.cancel()
-                    self.recheckDeadline = nil
-                    self.isBusy = self.task != nil || self.followRunner.isRunning
-                }
-                if succeeded && self.generation == state.token && !self.overlaySuspended {
-                    self.overlay.setInteractionEnabled(true)
-                    self.status = String(localized: "Text is ready. Select text in the target window to look it up.")
-                }
-            }
-            try self.checkContext(state)
-            let fresh = try await self.captureService.capture(windowID: state.snapshot.window.id,
-                expectedOwnerPID: state.snapshot.window.ownerPID)
-            try self.checkContext(state)
-            guard fresh.window.frame == state.snapshot.window.frame else { throw ExternalOCRCaptureError.windowUnavailable }
-            let image = try self.cropped(fresh, region: state.region).image
-            while self.followRunner.isRunning {
-                try self.checkContext(state)
-                try await Task.sleep(for: .milliseconds(50))
-            }
-            try self.checkContext(state)
-            let candidate = try await state.provider.recognize(image, language: state.language,
-                rightToLeft: state.language == .japanese, onProgress: { [weak self] _, _, _ in
-                    guard let self else { throw CancellationError() }
-                    try await self.checkContext(state)
-                })
-            try self.checkContext(state)
-            guard let reference = state.reference else { throw ExternalOCRSessionError.contentChanged }
-            guard ExternalOCRPageEquivalence.matches(reference: reference.page,
-                signature: reference.metadata.signature, candidate: candidate.page,
-                candidateSignature: candidate.metadata.signature) else { throw ExternalOCRSessionError.contentChanged }
-            let confirmed = try await self.thumbnail(state)
-            guard !current.differs(from: confirmed) else { throw ExternalOCRSessionError.contentChanged }
-            state.baseline = confirmed
-            state.revision += 1
-            succeeded = true
-            Logger(subsystem: "moe.shishamo.hoshi", category: "ExternalOCR").notice("content recheck accepted")
-        }
-        state.pending = operation
-        recheckIdentity = state.token
-        recheckTask = operation
-        recheckDeadline = Task { [weak self] in
-            for _ in 0..<40 {
-                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
-                guard let self, self.generation == state.token else { return }
-                do { try self.checkContext(state) }
-                catch ExternalOCRSessionError.notFrontmost {
-                    self.suspendOverlay(state)
-                    continue
-                }
-                catch {
-                    self.stop()
-                    self.status = error.localizedDescription
-                    return
-                }
-            }
-            guard let self, self.generation == state.token else { return }
-            self.stop()
-            self.status = String(localized: "Window text verification timed out. The layer is hidden; capture again after inference finishes.")
-        }
-        try await operation.value
-        try checkContext(state)
+        let active = currentValidation ?? state
+        let current = try await validatedThumbnail(active)
+        try checkContext(active)
+        guard currentValidation == nil || currentValidation === active,
+              current.localizedChanges(from: active.baseline, textRegions: active.textRegions) != nil else { throw ExternalOCRSessionError.contentChanged }
     }
 
     private func suspendOverlay(_ state: Validation) {
         guard generation == state.token else { return }
+        state.lastProgress = nil
+        currentValidation?.lastProgress = nil
+        followValidation?.lastProgress = nil
+        if isBusy { recognitionPaused = true }
         lookupGeneration = UUID()
         if !overlaySuspended { overlay.suspend() }
         overlayVisible = false
@@ -502,13 +779,14 @@ final class ExternalOCRSession {
                 do {
                     try await Task.sleep(for: .seconds(1))
                     guard let self, self.generation == state.token else { return }
-                    try await self.validate(state)
-                    if self.overlaySuspended && state.pending == nil && !self.isBusy {
+                    let active = self.currentValidation ?? state
+                    try await self.validate(active)
+                    if self.overlaySuspended && !self.isBusy {
                         try self.checkContext(state)
                         self.overlay.resume()
                         self.overlaySuspended = false
                         self.overlayVisible = true
-                        self.status = String(localized: "Text is ready. Select text in the target window to look it up.")
+                        if let result = self.currentValidation?.reference { self.showResultStatus(result) }
                         Logger(subsystem: "moe.shishamo.hoshi", category: "ExternalOCR").notice("overlay restored from cached OCR")
                     }
                 } catch ExternalOCRSessionError.notFrontmost {
@@ -533,21 +811,32 @@ final class ExternalOCRSession {
         monitor = Task { [weak self] in
             while !Task.isCancelled {
                 do {
-                    try await Task.sleep(for: .milliseconds(300))
+                    try await Task.sleep(for: .milliseconds(500))
                     guard let self, self.generation == state.token, self.autoFollowEnabled else { return }
                     try self.checkContext(state)
                     self.followActive = true
+                    let reference = self.followValidation ?? self.currentValidation ?? state
                     let fingerprint = try await self.thumbnail(state)
+                    try self.updateObstruction(fingerprint, state: reference)
                     guard self.generation == state.token, self.autoFollowEnabled else { return }
-                    if let cached = self.currentValidation,
-                       fingerprint.looksLikeBottomOverlay(comparedTo: cached.baseline, region: state.region) {
-                        self.followRunner.invalidate()
-                        self.followStability.reset()
-                        self.lookupGeneration = UUID()
-                        self.overlay.suspend()
-                        self.overlayVisible = false
-                        self.overlaySuspended = true
-                        self.status = String(localized: "Window controls changed. The text layer will return when the obstruction clears.")
+                    if self.recognitionPaused {
+                        self.recognitionPaused = false
+                        if self.isBusy { self.status = String(localized: "Recognizing external window…") }
+                        if fingerprint.localizedChanges(from: reference.baseline, textRegions: reference.textRegions) != nil,
+                           self.currentValidation === reference, self.overlaySuspended {
+                            self.overlay.resume()
+                            self.overlaySuspended = false
+                            self.overlayVisible = !(reference.renderedPage?.blocks.isEmpty ?? true)
+                        }
+                    }
+                    // A paused provider still owns this page; do not replace its key or repeat completed boxes.
+                    if self.followValidation != nil, fingerprint.localizedChanges(from: reference.baseline, textRegions: reference.textRegions) != nil {
+                        continue
+                    }
+                    if state.recognitionOffered, let changes = fingerprint.localizedChanges(from: reference.baseline, textRegions: reference.textRegions), !changes.isEmpty {
+                        if self.currentValidation === reference, reference.reference != nil, self.overlaySuspended {
+                            try self.restoreVariant(reference)
+                        }
                         continue
                     }
                     if self.followStability.observe(fingerprint, at: ProcessInfo.processInfo.systemUptime) {
@@ -559,20 +848,11 @@ final class ExternalOCRSession {
                             self.overlaySuspended = true
                         }
                     }
-                    guard self.task == nil, self.recheckTask == nil,
+                    guard self.task == nil,
                           let candidate = self.followStability.ready(at: ProcessInfo.processInfo.systemUptime) else { continue }
                     if let cached = self.currentValidation, cached.reference != nil,
                        !cached.baseline.differs(from: candidate.fingerprint) {
-                        if self.overlaySuspended && cached.reference?.page.blocks.isEmpty == false {
-                            self.overlay.resume()
-                            self.overlayVisible = true
-                            self.overlaySuspended = false
-                            self.status = String(localized: "Text is ready. Select text in the target window to look it up.")
-                            Logger(subsystem: "moe.shishamo.hoshi", category: "ExternalOCR").notice("follow restored cached page")
-                        } else if cached.reference?.page.blocks.isEmpty == true {
-                            self.overlaySuspended = false
-                            self.status = String(localized: "No text was detected in the selected window.")
-                        }
+                        try self.restoreVariant(cached)
                         continue
                     }
                     let key = ExternalOCRFollowRunner.Key(session: state.token, frame: candidate.revision)
@@ -595,8 +875,11 @@ final class ExternalOCRSession {
 
     private func pauseFollowing(_ state: Validation) {
         guard generation == state.token else { return }
-        followRunner.invalidate()
-        followStability.reset()
+        if followValidation == nil {
+            followRunner.invalidate()
+            followStability.reset()
+            if currentValidation?.reference == nil { state.recognitionOffered = false }
+        }
         followActive = false
         suspendOverlay(state)
     }
@@ -611,7 +894,7 @@ final class ExternalOCRSession {
     private func recognizeFollowFrame(_ state: Validation, candidate: ExternalOCRFollowStability.Candidate,
                                       key: ExternalOCRFollowRunner.Key) async {
         guard followRunner.isCurrent(key), generation == key.session, autoFollowEnabled else { return }
-        let directory = modelDirectory
+        let directory = state.modelDirectory
         let scoped = directory?.startAccessingSecurityScopedResource() ?? false
         defer { if scoped { directory?.stopAccessingSecurityScopedResource() } }
         do {
@@ -625,27 +908,30 @@ final class ExternalOCRSession {
             let captured = try await thumbnail(state)
             guard followRunner.isCurrent(key) else { return }
             guard !baseline.differs(from: captured) else { reconsiderFollowFrame(captured, key: key); return }
+            if let cached = cachedPage(for: snapshot.image) {
+                try checkContext(state)
+                cached.followKey = key
+                cached.obstructedBounds = []
+                recognitionElapsedSeconds = nil
+                try restoreVariant(cached)
+                Logger(subsystem: "moe.shishamo.hoshi", category: "ExternalOCR").notice("follow restored from recent page cache: frame \(key.frame)")
+                return
+            }
             status = String(localized: "Recognizing external window…")
             Logger(subsystem: "moe.shishamo.hoshi", category: "ExternalOCR").notice("follow recognition started: frame \(key.frame)")
-            let validation = Validation(snapshot: snapshot, baseline: baseline, profileID: state.profileID,
-                region: state.region, token: state.token, provider: state.provider, reference: nil, language: state.language)
+            let inputBaseline = try ExternalOCRFrameFingerprint(image: snapshot.image)
+            let validation = Validation(snapshot: snapshot, baseline: inputBaseline, profileID: state.profileID,
+                region: state.region, token: state.token, provider: state.provider, reference: nil, language: state.language,
+                processingMode: state.processingMode, modelDirectory: state.modelDirectory)
             validation.followKey = key
-            let result = try await state.provider.recognize(snapshot.image, language: state.language,
-                rightToLeft: state.language == .japanese, onProgress: { [weak self] page, completed, total in
-                    guard let self else { throw CancellationError() }
-                    try await self.publishProgress(page, completed: completed, total: total, state: validation)
-                })
-            try await confirmInput(validation)
-            try checkProgressContext(validation)
-            validation.reference = result
-            if currentValidation !== validation { overlay.close() }
-            currentValidation = validation
-            error = nil
-            try renderProgress(result.page, state: validation)
-            Logger(subsystem: "moe.shishamo.hoshi", category: "ExternalOCR").notice("follow accepted: frame \(key.frame), blocks \(result.page.blocks.count)")
-            status = result.page.blocks.isEmpty
-                ? String(localized: "No text was detected in the selected window.")
-                : String(localized: "Text is ready. Select text in the target window to look it up.")
+            followValidation = validation
+            defer { if followValidation === validation { followValidation = nil } }
+            state.recognitionOffered = true
+            let accepted = try await recognizeStablePage(validation, monitorProgress: false)
+            try await withActiveRecognition(accepted) {
+                try restoreVariant(accepted)
+            }
+            Logger(subsystem: "moe.shishamo.hoshi", category: "ExternalOCR").notice("follow accepted: frame \(key.frame), blocks \(accepted.reference?.page.blocks.count ?? 0)")
         } catch ExternalOCRSessionError.contentChanged {
             if followRunner.isCurrent(key), generation == key.session {
                 followRunner.invalidate()
@@ -666,7 +952,7 @@ final class ExternalOCRSession {
         }
     }
 
-    private func lookup(_ selection: ExternalOCRSelection, anchor: CGRect, validation: Validation) {
+    private func lookup(_ selection: ExternalOCRSelection, anchor: CGRect, block: MangaOCRBlock, validation: Validation) {
         let request = UUID()
         lookupGeneration = request
         Task { [weak self] in
@@ -675,15 +961,42 @@ final class ExternalOCRSession {
                 if self.autoFollowEnabled || validation.reference == nil {
                     guard self.currentValidation === validation, self.overlayVisible else { return }
                     try self.checkContext(validation)
-                    let current = try await self.thumbnail(validation)
+                    let current = try await self.validatedThumbnail(validation)
                     guard self.currentValidation === validation, self.overlayVisible,
-                          !validation.baseline.differs(from: current) else { return }
+                          current.localizedChanges(from: validation.baseline, textRegions: validation.textRegions) != nil else { return }
                 } else {
                     try await self.validate(validation)
                 }
-                guard self.generation == validation.token, self.lookupGeneration == request else { return }
-                QuickLookupPanelController.shared.present(text: selection.text, sentence: selection.sentence,
-                    selectionUTF16Offset: selection.utf16Offset, profileID: validation.profileID, anchorRect: anchor, userConfig: userConfig)
+                guard self.generation == validation.token, self.lookupGeneration == request,
+                      self.currentValidation === validation, self.overlayVisible else { return }
+                guard validation.renderedPage?.blocks.contains(block) == true else { return }
+                let boxes = [block.box] + (block.lineBoxes ?? [])
+                guard !boxes.contains(where: { box in validation.obstructedBounds.contains { box.intersects($0) } }) else { return }
+                if validation.screenshotPNG == nil {
+                    if validation.screenshotTask == nil {
+                        let image = validation.snapshot.image
+                        validation.screenshotTask = Task.detached(priority: .userInitiated) {
+                            NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+                        }
+                    }
+                    let png = await validation.screenshotTask?.value
+                    guard let png else { throw ExternalOCRSessionError.screenshotEncodingFailed }
+                    validation.screenshotPNG = png
+                    try self.checkContext(validation)
+                    let current = try await self.validatedThumbnail(validation)
+                    guard current.localizedChanges(from: validation.baseline, textRegions: validation.textRegions) != nil else { return }
+                }
+                guard self.generation == validation.token, self.lookupGeneration == request,
+                      self.currentValidation === validation, self.overlayVisible else { return }
+                try self.checkContext(validation)
+                guard validation.renderedPage?.blocks.contains(block) == true,
+                      !boxes.contains(where: { box in validation.obstructedBounds.contains { box.intersects($0) } }) else { return }
+                guard let page = validation.renderedPage else { return }
+                let context = selection.includingAdjacentLines(of: block, in: page)
+                QuickLookupPanelController.shared.present(text: context.text, sentence: context.sentence,
+                    selectionUTF16Offset: context.utf16Offset, screenshotPNG: validation.screenshotPNG,
+                    miningContext: selection.pageContext(of: block, in: page),
+                    profileID: validation.profileID, anchorRect: anchor, userConfig: userConfig)
             } catch ExternalOCRSessionError.notFrontmost {
                 if self.autoFollowEnabled { self.pauseFollowing(validation) }
                 else { self.suspendOverlay(validation) }
@@ -699,12 +1012,13 @@ final class ExternalOCRSession {
 }
 
 nonisolated enum ExternalOCRSessionError: LocalizedError {
-    case notFrontmost, profileChanged, contentChanged
+    case notFrontmost, profileChanged, contentChanged, screenshotEncodingFailed
     var errorDescription: String? {
         switch self {
         case .notFrontmost: String(localized: "Bring the selected window to the front, then use the capture shortcut.")
         case .profileChanged: String(localized: "The active Profile changed. Capture the window again.")
         case .contentChanged: String(localized: "The window content changed during recognition. Wait for a stable page and capture again.")
+        case .screenshotEncodingFailed: String(localized: "Unable to prepare the OCR screenshot for card creation.")
         }
     }
 }

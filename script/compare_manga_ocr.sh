@@ -15,16 +15,16 @@ WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/niratan-ocr-compare.XXXXXX")"
 trap 'rm -rf "$WORK_DIR"' EXIT
 SOURCES=()
 for file in Features/Manga/OCR/*.swift; do
-  case "$file" in *ComparisonView.swift|*RegionBuilder.swift) continue ;; esac
+  case "$file" in *ComparisonView.swift) continue ;; esac
   SOURCES+=("$file")
 done
 EXTRA_TEST_SOURCES=()
 MAIN=script/compare_manga_ocr.swift
-if [[ "${1:-}" == --test ]]; then MAIN=script/test_manga_ocr_providers.swift; EXTRA_TEST_SOURCES+=(script/test_manga_paddle_progress.swift); shift; fi
+if [[ "${1:-}" == --test ]]; then MAIN=script/test_manga_ocr_providers.swift; EXTRA_TEST_SOURCES+=(script/test_manga_paddle_progress.swift script/test_manga_region_failures.swift script/test_manga_oxr_columns.swift); shift; fi
 xcrun swiftc -parse-as-library -swift-version 6 -enable-bare-slash-regex \
   -target "$(uname -m)-apple-macos26.0" \
   -module-cache-path "$WORK_DIR/module-cache" \
   -Xcc "-fmodule-map-file=$PRODUCTS/../../Intermediates.noindex/GeneratedModuleMaps/OnnxRuntimeBindings.modulemap" \
   -F "$FRAMEWORK_DIR" -framework onnxruntime -Xlinker -rpath -Xlinker "$FRAMEWORK_DIR" \
-  -lc++ "$PRODUCTS/OnnxRuntimeBindings.o" "${SOURCES[@]}" Models/Manga.swift "$MAIN" ${EXTRA_TEST_SOURCES[@]+"${EXTRA_TEST_SOURCES[@]}"} -o "$WORK_DIR/compare"
+  -lc++ "$PRODUCTS/OnnxRuntimeBindings.o" "${SOURCES[@]}" Models/Manga.swift NativeMac/DevelopmentDataIsolation.swift "$MAIN" ${EXTRA_TEST_SOURCES[@]+"${EXTRA_TEST_SOURCES[@]}"} -o "$WORK_DIR/compare"
 "$WORK_DIR/compare" "$@"

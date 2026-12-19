@@ -86,12 +86,17 @@ nonisolated struct MangaOCRComparisonReport: Codable, Sendable {
     let language: MangaOCRLanguage
     let rightToLeft: Bool
     var runs: [MangaOCRComparisonRun]
+    var processingMode: MangaOCRProcessingMode? = nil
 }
 
 nonisolated enum MangaOCRComparisonError: LocalizedError {
     case japaneseOnly
+    case modelDirectoryUnavailable(String)
     var errorDescription: String? {
-        String(localized: "MangaOCR and Manga CTC support Japanese only.")
+        switch self {
+        case .japaneseOnly: String(localized: "MangaOCR and Manga CTC support Japanese only.")
+        case .modelDirectoryUnavailable(let message): message
+        }
     }
 }
 
@@ -100,15 +105,15 @@ actor MangaOCRComparisonRunner {
     private var running = false
 
     func run(data: Data, providers: [MangaOCRProviderID], language: MangaOCRLanguage,
-             rightToLeft: Bool, modelDirectory: URL? = nil,
+             rightToLeft: Bool, modelDirectory: URL? = nil, processingMode: MangaOCRProcessingMode? = nil, modelDirectoryError: String? = nil,
              onProgress: (@Sendable (MangaOCRComparisonProgress) async throws -> Void)? = nil,
              onResult: @Sendable (MangaOCRComparisonRun) async -> Void) async throws -> MangaOCRComparisonReport {
         try await run(data: data, providers: providers.map { MangaOCRProviders.provider($0, modelDirectory: modelDirectory) },
-                      language: language, rightToLeft: rightToLeft, onProgress: onProgress, onResult: onResult)
+                      language: language, rightToLeft: rightToLeft, processingMode: processingMode, modelDirectoryError: modelDirectoryError, onProgress: onProgress, onResult: onResult)
     }
 
     func run(data: Data, providers: [any MangaOCRProvider], language: MangaOCRLanguage,
-             rightToLeft: Bool,
+             rightToLeft: Bool, processingMode: MangaOCRProcessingMode? = nil, modelDirectoryError: String? = nil,
              onProgress: (@Sendable (MangaOCRComparisonProgress) async throws -> Void)? = nil,
              onResult: @Sendable (MangaOCRComparisonRun) async -> Void) async throws -> MangaOCRComparisonReport {
         guard !running else { throw MangaOCREngineError.inferenceFailed(String(localized: "An OCR comparison is already running.")) }
@@ -118,7 +123,7 @@ actor MangaOCRComparisonRunner {
         let image = try MangaOCRProviderImage.decode(data)
         var report = MangaOCRComparisonReport(imageSHA256: try MangaOCRProviderImage.pixelSHA256(image),
             imageSize: CGSize(width: image.width, height: image.height), language: language,
-            rightToLeft: rightToLeft, runs: [])
+            rightToLeft: rightToLeft, runs: [], processingMode: processingMode ?? (onProgress == nil ? .wholePage : .perRegion))
         for provider in providers {
             try Task.checkCancellation()
             let runID = UUID()
@@ -126,10 +131,13 @@ actor MangaOCRComparisonRunner {
             let output: MangaOCRProviderOutput?
             let errorText: String?
             do {
+                if provider.id.requiresLocalModels, let modelDirectoryError {
+                    throw MangaOCRComparisonError.modelDirectoryUnavailable(modelDirectoryError)
+                }
                 if language != .japanese && (provider.id == .mangaOCR || provider.id == .mangaCTC) {
                     throw MangaOCRComparisonError.japaneseOnly
                 }
-                if let onProgress {
+                if processingMode != .wholePage, let onProgress {
                     output = try await provider.recognize(image, language: language, rightToLeft: rightToLeft) { page, completed, total in
                         try Task.checkCancellation()
                         let elapsed = started.duration(to: .now).components

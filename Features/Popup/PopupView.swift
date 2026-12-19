@@ -21,6 +21,7 @@ struct AnkiMiningToast: Identifiable, Equatable {
 
 struct AnkiMiningToastView: View {
     let toast: AnkiMiningToast
+    var messageHeightLimit: CGFloat? = nil
 
     private var title: String {
         switch toast.result.status {
@@ -50,20 +51,46 @@ struct AnkiMiningToastView: View {
     }
 
     var body: some View {
-        GlassEffectContainer(spacing: 12) {
-            toastContent
-                .padding(.horizontal, 18)
-                .padding(.vertical, 14)
-                .frame(maxWidth: 420, alignment: .leading)
-                .glassEffect(.regular.tint(tint.opacity(0.16)), in: .rect(cornerRadius: 28))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .stroke(tint.opacity(0.32), lineWidth: 1)
-                )
-                .shadow(color: tint.opacity(0.20), radius: 18, y: 8)
-                .shadow(color: .black.opacity(0.12), radius: 24, y: 12)
+        if let messageHeightLimit {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: iconName)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(tint)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(toast.result.status == .pending ? toast.result.message : title)
+                        .font(.callout.weight(.medium))
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if toast.result.status == .failed {
+                        ScrollView {
+                            Text(toast.result.message)
+                                .font(.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .frame(height: messageHeightLimit)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .background(tint.opacity(0.10))
+        } else {
+            GlassEffectContainer(spacing: 12) {
+                toastContent
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 14)
+                    .frame(maxWidth: 420, alignment: .leading)
+                    .glassEffect(.regular.tint(tint.opacity(0.16)), in: .rect(cornerRadius: 28))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .stroke(tint.opacity(0.32), lineWidth: 1)
+                    )
+                    .shadow(color: tint.opacity(0.20), radius: 18, y: 8)
+                    .shadow(color: .black.opacity(0.12), radius: 24, y: 12)
+            }
+            .padding(.horizontal, 18)
         }
-        .padding(.horizontal, 18)
     }
 
     private var toastContent: some View {
@@ -78,6 +105,7 @@ struct AnkiMiningToastView: View {
                 Text(title)
                     .font(.headline.weight(.semibold))
                     .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Text(toast.result.message)
                     .font(.subheadline)
@@ -131,6 +159,7 @@ struct PopupView: View {
     var sasayakiPlayer: SasayakiPlayer?
     var wasPaused = false
     var miningContextProvider: ((String, MiningContextSelectionResult?) async -> MiningContext)?
+    var onMiningFeedback: ((AnkiMiningResult) -> Void)?
 
     @State private var content: String = ""
     @State private var lookupEntries: [[String: Any]] = []
@@ -183,7 +212,8 @@ struct PopupView: View {
         sasayakiCue: SasayakiMatch? = nil,
         sasayakiPlayer: SasayakiPlayer? = nil,
         wasPaused: Bool = false,
-        miningContextProvider: ((String, MiningContextSelectionResult?) async -> MiningContext)? = nil
+        miningContextProvider: ((String, MiningContextSelectionResult?) async -> MiningContext)? = nil,
+        onMiningFeedback: ((AnkiMiningResult) -> Void)? = nil
     ) {
         _isVisible = isVisible
         self.selectionData = selectionData
@@ -209,6 +239,7 @@ struct PopupView: View {
         self.sasayakiPlayer = sasayakiPlayer
         self.wasPaused = wasPaused
         self.miningContextProvider = miningContextProvider
+        self.onMiningFeedback = onMiningFeedback
 
         let cache = Self.buildContent(lookupResults: lookupResults, userConfig: userConfig)
         _content = State(initialValue: cache.content)
@@ -465,6 +496,7 @@ struct PopupView: View {
                     return data
                 }
             )
+            .frame(height: placement == .panelSurface ? max(0, layout.height - activeControlsHeight) : nil)
         }
         .frame(width: layout.width, height: layout.height)
     }
@@ -529,7 +561,7 @@ struct PopupView: View {
 
     @ViewBuilder
     private var topToast: some View {
-        if let miningToast {
+        if placement != .panelSurface, let miningToast {
             AnkiMiningToastView(toast: miningToast)
                 .padding(.top, max(18, topInset + 18))
                 .transition(.move(edge: .top).combined(with: .opacity))
@@ -618,12 +650,19 @@ struct PopupView: View {
     }
 
     private func showMiningToast(for result: AnkiMiningResult) {
+        if let onMiningFeedback {
+            onMiningFeedback(result)
+            return
+        }
         withAnimation(.default.speed(1.4)) {
             miningToast = AnkiMiningToast(result: result)
         }
         miningToastTask?.cancel()
+        let duration: Double = placement == .panelSurface
+            ? (result.status == .failed || result.status == .duplicate ? 8 : 4)
+            : 2.2
         miningToastTask = Task {
-            try? await Task.sleep(for: .seconds(2.2))
+            try? await Task.sleep(for: .seconds(duration))
             guard !Task.isCancelled else { return }
             await MainActor.run {
                 withAnimation(.default.speed(1.4)) {
